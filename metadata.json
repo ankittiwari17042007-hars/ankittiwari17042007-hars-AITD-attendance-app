@@ -1,0 +1,6 @@
+{
+  "name": "AITD Kanpur Attendance Management",
+  "description": "A modern and professional Attendance Management Web App for AITD Kanpur.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

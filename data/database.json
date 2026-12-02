@@ -1,0 +1,30 @@
+{
+  "users": [],
+  "students": [],
+  "classes": [],
+  "subjects": [],
+  "professors": [],
+  "assignments": [],
+  "attendance": [],
+  "medicalCertificates": [],
+  "attendanceCorrections": [],
+  "auditLogs": [],
+  "notifications": [],
+  "alertHistory": [],
+  "passwordResets": [],
+  "settings": {
+    "academicYear": "2026-27",
+    "defaultAdmissionYear": "26",
+    "branchCodes": {
+      "CSE": "CS",
+      "ECE": "EC",
+      "ME": "ME",
+      "EE": "EE",
+      "CE": "CE",
+      "AI/ML": "AIML",
+      "AIML": "AIML",
+      "IT": "IT"
+    },
+    "attendanceThreshold": 75
+  }
+}
