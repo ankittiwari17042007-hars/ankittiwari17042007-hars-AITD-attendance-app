@@ -658,6 +658,31 @@ export async function setupHodAccount(params: {
   return { success: true, user: data.user };
 }
 
+export async function registerHodAccount(params: {
+  name: string;
+  email: string;
+  mobileNumber: string;
+  department: string;
+  employeeId: string;
+  password: string;
+  confirmPassword: string;
+}): Promise<{ success: boolean; user?: CurrentUser; message?: string; error?: string }> {
+  const { res, data } = await executeDatabaseWrite({
+    method: 'POST',
+    url: '/api/auth/hod/register',
+    operation: 'registerHodAccount',
+    payload: params,
+  });
+  if (!res || !res.ok || !data.success) {
+    return { success: false, error: data.error || 'Failed to register HOD profile.' };
+  }
+  return {
+    success: true,
+    user: data.user,
+    message: data.message || 'HOD profile registered successfully. Please sign in with your registered credentials.',
+  };
+}
+
 export async function loginWithRole(params: {
   role: UserRole;
   identifier?: string;
@@ -1959,6 +1984,8 @@ export async function markAllNotificationsReadAsync(): Promise<boolean> {
 export async function updateOwnProfileAsync(updates: {
   name?: string;
   email?: string;
+  mobileNumber?: string;
+  employeeId?: string;
   course?: string;
   branch?: string;
   semester?: string;

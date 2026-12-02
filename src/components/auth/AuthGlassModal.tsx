@@ -2,8 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { CurrentUser, UserRole } from '../../types';
 import {
   loginWithRole,
-  setupHodAccount,
-  checkHodStatus,
+  registerHodAccount,
 } from '../../utils/storage';
 import {
   requestDatabasePasswordResetOtp,
@@ -31,6 +30,9 @@ import {
   Loader2,
   Hash,
   ExternalLink,
+  Phone,
+  BadgeCheck,
+  UserPlus,
 } from 'lucide-react';
 
 interface AuthGlassModalProps {
@@ -41,7 +43,7 @@ interface AuthGlassModalProps {
   onClearStudentResetToken?: () => void;
 }
 
-type AuthMode = 'login' | 'forgot' | 'hod-setup';
+type AuthMode = 'login' | 'forgot' | 'hod-register';
 type ForgotStep = 'identifier' | 'verify' | 'reset' | 'done';
 type StudentLinkStep = 'request' | 'sent' | 'link-reset' | 'done';
 
@@ -54,19 +56,22 @@ export const AuthGlassModal: React.FC<AuthGlassModalProps> = ({
 }) => {
   const [role, setRole] = useState<UserRole>('student');
   const [mode, setMode] = useState<AuthMode>('login');
-  const [hodConfigured, setHodConfigured] = useState<boolean>(true);
 
   // Shared Login State
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
-  // HOD First-Run Setup State
+  // HOD Registration State
   const [hodName, setHodName] = useState('');
   const [hodEmail, setHodEmail] = useState('');
+  const [hodMobile, setHodMobile] = useState('');
   const [hodDept, setHodDept] = useState('Computer Science & Engineering');
+  const [hodEmployeeId, setHodEmployeeId] = useState('');
   const [hodPassword, setHodPassword] = useState('');
   const [hodConfirmPassword, setHodConfirmPassword] = useState('');
+  const [showHodPassword, setShowHodPassword] = useState(false);
+  const [showHodConfirmPassword, setShowHodConfirmPassword] = useState(false);
 
   // HOD / Teacher OTP Forgot Password State
   const [forgotStep, setForgotStep] = useState<ForgotStep>('identifier');
@@ -91,11 +96,6 @@ export const AuthGlassModal: React.FC<AuthGlassModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    checkHodStatus().then((configured) => setHodConfigured(configured));
-  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen || !initialStudentResetToken) return;
@@ -131,7 +131,7 @@ export const AuthGlassModal: React.FC<AuthGlassModalProps> = ({
   }, [isOpen, initialStudentResetToken]);
 
   useEffect(() => {
-    if (role !== 'hod' && mode === 'hod-setup') {
+    if (role !== 'hod' && mode === 'hod-register') {
       setMode('login');
     }
   }, [role, mode]);
@@ -174,7 +174,7 @@ export const AuthGlassModal: React.FC<AuthGlassModalProps> = ({
           ? 'Please enter your College ID (e.g. 26-CS-024).'
           : role === 'teacher'
           ? 'Please enter your College Email ID or Faculty ID.'
-          : 'Please enter your official College Email ID.'
+          : 'Please enter your Official College Email ID or Employee ID.'
       );
       return;
     }
@@ -200,35 +200,77 @@ export const AuthGlassModal: React.FC<AuthGlassModalProps> = ({
     }
   };
 
-  const handleHodSetup = async (e: React.FormEvent) => {
+  const handleHodRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!hodName.trim() || !hodEmail.trim()) {
-      setError('HOD Name and official college email are required.');
+    setSuccessMsg(null);
+
+    const trimmedName = hodName.trim();
+    const trimmedEmail = hodEmail.trim().toLowerCase();
+    const trimmedMobile = hodMobile.trim();
+    const mobileDigits = trimmedMobile.replace(/[^\d]/g, '');
+    const trimmedDept = hodDept.trim();
+    const trimmedEmployeeId = hodEmployeeId.trim();
+
+    if (trimmedName.length < 2 || trimmedName.length > 100) {
+      setError('Full Name must be between 2 and 100 characters.');
       return;
     }
-    if (hodPassword.length < 6) {
-      setError('Password must be at least 6 characters.');
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmedEmail)) {
+      setError('Please enter a valid Official College Email address.');
+      return;
+    }
+    if (mobileDigits.length < 10 || mobileDigits.length > 15 || !/^[+\d\s()-]{7,20}$/.test(trimmedMobile)) {
+      setError('Please enter a valid Mobile Number (10 to 15 digits).');
+      return;
+    }
+    if (trimmedDept.length < 2 || trimmedDept.length > 100) {
+      setError('Department is required (2–100 characters).');
+      return;
+    }
+    if (!/^[A-Za-z0-9/_-]{2,40}$/.test(trimmedEmployeeId)) {
+      setError('Employee ID is required (2–40 characters; letters, numbers, -, _, / only).');
+      return;
+    }
+    if (hodPassword.length < 6 || hodPassword.length > 128) {
+      setError('Password must be between 6 and 128 characters.');
       return;
     }
     if (hodPassword !== hodConfirmPassword) {
-      setError('Passwords do not match.');
+      setError('Password and Confirm Password do not match.');
       return;
     }
 
     setIsSubmitting(true);
-    const res = await setupHodAccount({
-      name: hodName.trim(),
-      email: hodEmail.trim(),
+    const res = await registerHodAccount({
+      name: trimmedName,
+      email: trimmedEmail,
+      mobileNumber: trimmedMobile,
+      department: trimmedDept,
+      employeeId: trimmedEmployeeId,
       password: hodPassword,
-      department: hodDept.trim(),
+      confirmPassword: hodConfirmPassword,
     });
     setIsSubmitting(false);
 
-    if (res.success && res.user) {
-      onLoginSuccess(res.user);
+    if (res.success) {
+      setIdentifier(trimmedEmail);
+      setPassword('');
+      setHodName('');
+      setHodEmail('');
+      setHodMobile('');
+      setHodEmployeeId('');
+      setHodPassword('');
+      setHodConfirmPassword('');
+      setShowHodPassword(false);
+      setShowHodConfirmPassword(false);
+      setMode('login');
+      setSuccessMsg(
+        res.message ||
+          'HOD profile created successfully! Sign in below with your registered Official Email and Password.'
+      );
     } else {
-      setError(res.error || 'HOD setup failed.');
+      setError(res.error || 'Failed to create HOD profile.');
     }
   };
 
@@ -424,8 +466,8 @@ export const AuthGlassModal: React.FC<AuthGlassModalProps> = ({
             <h2 id="auth-glass-modal-title" className="font-display text-xl font-bold text-white mt-0.5">
               {mode === 'forgot'
                 ? 'Reset Account Password'
-                : mode === 'hod-setup'
-                ? 'First-Run HOD Setup'
+                : mode === 'hod-register'
+                ? 'Create HOD Profile'
                 : 'Sign In to Attendance Portal'}
             </h2>
           </div>
@@ -504,7 +546,7 @@ export const AuthGlassModal: React.FC<AuthGlassModalProps> = ({
                         ? 'College ID (YY-BR-ROLL)'
                         : role === 'teacher'
                         ? 'Official College Email or Faculty ID'
-                        : 'Official College Email ID'}
+                        : 'Official College Email or Employee ID'}
                     </label>
                     <div className="relative">
                       {role === 'student' ? (
@@ -523,7 +565,7 @@ export const AuthGlassModal: React.FC<AuthGlassModalProps> = ({
                             ? '26-CS-024'
                             : role === 'teacher'
                             ? 'faculty@aitd.ac.in or AITD-FAC-104'
-                            : 'hod.cse@aitd.ac.in'
+                            : 'hod.cse@aitd.ac.in or AITD-HOD-01'
                         }
                         className={`w-full pl-10 pr-4 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
                           role === 'student' ? 'font-mono uppercase' : ''
@@ -602,121 +644,207 @@ export const AuthGlassModal: React.FC<AuthGlassModalProps> = ({
                         Teacher accounts are created and assigned exclusively by Professors or the Head of Department (HOD).
                       </p>
                     )}
-                    {role === 'hod' && !hodConfigured && (
-                      <p>
-                        No HOD account configured yet.{' '}
+                    {role === 'hod' && (
+                      <div className="space-y-2.5 text-center">
+                        <p className="text-slate-400">
+                          New Head of Department? Register your institutional HOD profile to access the HOD Panel.
+                        </p>
                         <button
-                          id="switch-to-hod-setup"
+                          id="create-hod-profile-btn"
                           type="button"
                           onClick={() => {
                             setError(null);
                             setSuccessMsg(null);
-                            setMode('hod-setup');
+                            setMode('hod-register');
                           }}
-                          className="text-indigo-300 hover:text-indigo-200 font-semibold underline cursor-pointer"
+                          className="w-full flex items-center justify-center space-x-2 py-2.5 px-4 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-indigo-200 hover:text-white font-semibold text-xs sm:text-sm transition-colors cursor-pointer"
                         >
-                          Create Initial HOD Account
+                          <UserPlus className="w-4 h-4 shrink-0" />
+                          <span>Create HOD Profile</span>
                         </button>
-                      </p>
+                      </div>
                     )}
                   </div>
                 </form>
               )}
 
-              {/* FIRST-RUN HOD SETUP */}
-              {mode === 'hod-setup' && role === 'hod' && (
-                <form onSubmit={handleHodSetup} className="space-y-4">
+              {/* CREATE HOD PROFILE REGISTRATION */}
+              {mode === 'hod-register' && role === 'hod' && (
+                <form onSubmit={handleHodRegister} className="space-y-3.5">
                   <p className="text-xs text-slate-300 leading-relaxed">
-                    Initialize the Head of Department (HOD) administrator account. Once created, this setup locks permanently.
+                    Register an official Head of Department (HOD) profile. Your credentials are saved securely in the database.
                   </p>
 
                   <div>
-                    <label htmlFor="hod-setup-name" className="block text-xs font-semibold text-slate-300 mb-1">HOD Full Name *</label>
+                    <label htmlFor="hod-register-name" className="block text-xs font-semibold text-slate-300 mb-1">
+                      Full Name *
+                    </label>
                     <div className="relative">
-                      <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
-                        id="hod-setup-name"
+                        id="hod-register-name"
                         type="text"
                         required
                         value={hodName}
                         onChange={(e) => setHodName(e.target.value)}
-                        placeholder="Prof. A. K. Verma (HOD)"
-                        className="w-full pl-10 pr-4 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label htmlFor="hod-setup-email" className="block text-xs font-semibold text-slate-300 mb-1">Official College Email *</label>
-                    <div className="relative">
-                      <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                      <input
-                        id="hod-setup-email"
-                        type="email"
-                        required
-                        value={hodEmail}
-                        onChange={(e) => setHodEmail(e.target.value)}
-                        placeholder="hod.cse@aitd.ac.in"
-                        className="w-full pl-10 pr-4 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label htmlFor="hod-setup-dept" className="block text-xs font-semibold text-slate-300 mb-1">Department</label>
-                    <div className="relative">
-                      <Building2 className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                      <input
-                        id="hod-setup-dept"
-                        type="text"
-                        value={hodDept}
-                        onChange={(e) => setHodDept(e.target.value)}
-                        className="w-full pl-10 pr-4 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        placeholder="Prof. A. K. Verma"
+                        className="w-full pl-10 pr-4 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                       />
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label htmlFor="hod-setup-password" className="block text-xs font-semibold text-slate-300 mb-1">Password *</label>
-                      <input
-                        id="hod-setup-password"
-                        type="password"
-                        required
-                        minLength={6}
-                        value={hodPassword}
-                        onChange={(e) => setHodPassword(e.target.value)}
-                        placeholder="Min 6 characters"
-                        className="w-full px-3.5 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                      />
+                      <label htmlFor="hod-register-email" className="block text-xs font-semibold text-slate-300 mb-1">
+                        Official Email *
+                      </label>
+                      <div className="relative">
+                        <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          id="hod-register-email"
+                          type="email"
+                          required
+                          value={hodEmail}
+                          onChange={(e) => setHodEmail(e.target.value)}
+                          placeholder="hod.cse@aitd.ac.in"
+                          className="w-full pl-10 pr-3.5 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label htmlFor="hod-register-mobile" className="block text-xs font-semibold text-slate-300 mb-1">
+                        Mobile Number *
+                      </label>
+                      <div className="relative">
+                        <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          id="hod-register-mobile"
+                          type="tel"
+                          required
+                          value={hodMobile}
+                          onChange={(e) => setHodMobile(e.target.value)}
+                          placeholder="+91 9876543210"
+                          className="w-full pl-10 pr-3.5 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label htmlFor="hod-register-dept" className="block text-xs font-semibold text-slate-300 mb-1">
+                        Department *
+                      </label>
+                      <div className="relative">
+                        <Building2 className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          id="hod-register-dept"
+                          type="text"
+                          required
+                          value={hodDept}
+                          onChange={(e) => setHodDept(e.target.value)}
+                          placeholder="Computer Science & Engineering"
+                          className="w-full pl-10 pr-3.5 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label htmlFor="hod-register-employee-id" className="block text-xs font-semibold text-slate-300 mb-1">
+                        Employee ID *
+                      </label>
+                      <div className="relative">
+                        <BadgeCheck className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          id="hod-register-employee-id"
+                          type="text"
+                          required
+                          value={hodEmployeeId}
+                          onChange={(e) => setHodEmployeeId(e.target.value)}
+                          placeholder="AITD-HOD-01"
+                          className="w-full pl-10 pr-3.5 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white placeholder-slate-500 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label htmlFor="hod-register-password" className="block text-xs font-semibold text-slate-300 mb-1">
+                        Password *
+                      </label>
+                      <div className="relative">
+                        <input
+                          id="hod-register-password"
+                          type={showHodPassword ? 'text' : 'password'}
+                          required
+                          minLength={6}
+                          value={hodPassword}
+                          onChange={(e) => setHodPassword(e.target.value)}
+                          placeholder="Min 6 characters"
+                          className="w-full pl-3.5 pr-9 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowHodPassword(!showHodPassword)}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 cursor-pointer"
+                          aria-label={showHodPassword ? 'Hide password' : 'Show password'}
+                        >
+                          {showHodPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
                     </div>
                     <div>
-                      <label htmlFor="hod-setup-confirm-password" className="block text-xs font-semibold text-slate-300 mb-1">Confirm Password *</label>
-                      <input
-                        id="hod-setup-confirm-password"
-                        type="password"
-                        required
-                        minLength={6}
-                        value={hodConfirmPassword}
-                        onChange={(e) => setHodConfirmPassword(e.target.value)}
-                        placeholder="Re-enter password"
-                        className="w-full px-3.5 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                      />
+                      <label htmlFor="hod-register-confirm-password" className="block text-xs font-semibold text-slate-300 mb-1">
+                        Confirm Password *
+                      </label>
+                      <div className="relative">
+                        <input
+                          id="hod-register-confirm-password"
+                          type={showHodConfirmPassword ? 'text' : 'password'}
+                          required
+                          minLength={6}
+                          value={hodConfirmPassword}
+                          onChange={(e) => setHodConfirmPassword(e.target.value)}
+                          placeholder="Re-enter password"
+                          className="w-full pl-3.5 pr-9 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowHodConfirmPassword(!showHodConfirmPassword)}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 cursor-pointer"
+                          aria-label={showHodConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                        >
+                          {showHodConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
                     </div>
                   </div>
 
                   <button
+                    id="submit-hod-register-btn"
                     type="submit"
                     disabled={isSubmitting}
-                    className="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm transition-colors cursor-pointer disabled:opacity-50"
+                    className="w-full flex items-center justify-center space-x-2 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm transition-colors cursor-pointer disabled:opacity-50"
                   >
-                    {isSubmitting ? 'Initializing HOD...' : 'Create HOD Account'}
+                    {isSubmitting ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <UserPlus className="w-4 h-4" />
+                    )}
+                    <span>{isSubmitting ? 'Creating HOD Profile...' : 'Create HOD Profile'}</span>
                   </button>
 
-                  <div className="text-center">
+                  <div className="text-center pt-1">
                     <button
+                      id="back-to-hod-login-btn"
                       type="button"
-                      onClick={() => setMode('login')}
+                      onClick={() => {
+                        setError(null);
+                        setSuccessMsg(null);
+                        setMode('login');
+                      }}
                       className="text-xs text-slate-300 hover:text-white inline-flex items-center space-x-1 cursor-pointer"
                     >
                       <ArrowLeft className="w-3.5 h-3.5" />

@@ -100,6 +100,8 @@ CREATE TABLE IF NOT EXISTS public.users (
   class_name TEXT,
   section TEXT,
   teacher_id TEXT,
+  employee_id TEXT,
+  mobile_number TEXT,
   designation TEXT,
   department TEXT,
   status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Inactive')),
@@ -111,6 +113,8 @@ CREATE TABLE IF NOT EXISTS public.users (
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lower
   ON public.users (LOWER(email)) WHERE email <> '';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_employee_id_lower
+  ON public.users (LOWER(employee_id)) WHERE employee_id IS NOT NULL AND employee_id <> '';
 CREATE INDEX IF NOT EXISTS idx_users_role
   ON public.users (role);
 CREATE INDEX IF NOT EXISTS idx_users_profile_ref
@@ -442,3 +446,8 @@ CREATE POLICY user_read_own_notifications ON public.notifications
     OR recipient_role = 'all'
     OR recipient_role = (auth.jwt() ->> 'app_role')
   );
+
+-- Ensure backend service_role always retains full privileges on all tables & sequences
+GRANT USAGE ON SCHEMA public TO service_role;
+GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;
+GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO service_role;

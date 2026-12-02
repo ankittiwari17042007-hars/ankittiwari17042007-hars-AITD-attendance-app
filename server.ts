@@ -24,7 +24,7 @@ import {
 } from './src/db/supabaseStore';
 
 const app = express();
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '15mb' }));
@@ -315,6 +315,8 @@ function sanitizeUser(u: AuthUserRecord) {
     className: u.className,
     section: u.section,
     teacherId: u.teacherId,
+    employeeId: u.employeeId,
+    mobileNumber: u.mobileNumber,
     designation: u.designation,
     department: u.department,
     status: u.status || 'Active',
@@ -1578,6 +1580,194 @@ app.post('/api/auth/hod/setup', async (req: Request, res: Response) => {
   }
 });
 
+function validateMobileNumberInput(raw: unknown): { valid: boolean; value: string } {
+  const cleaned = String(raw || '').trim().replace(/\s+/g, ' ');
+  if (!cleaned || !/^\+?[0-9\s()-]{10,20}$/.test(cleaned)) {
+    return { valid: false, value: '' };
+  }
+  const digits = cleaned.replace(/\D/g, '');
+  if (digits.length < 10 || digits.length > 15) {
+    return { valid: false, value: '' };
+  }
+  return { valid: true, value: cleaned };
+}
+
+function validateEmployeeIdInput(raw: unknown): { valid: boolean; value: string } {
+  const cleaned = String(raw || '').trim();
+  if (!cleaned || cleaned.length < 2 || cleaned.length > 40 || !/^[A-Za-z0-9/_-]+$/.test(cleaned)) {
+    return { valid: false, value: '' };
+  }
+  return { valid: true, value: cleaned };
+}
+
+// HOD Registration (creates HOD account in database; forces role='hod' strictly server-side)
+app.post('/api/auth/hod/register', async (req: Request, res: Response) => {
+  try {
+    const body = req.body || {};
+    const forbiddenPrivilegeFields = [
+      'role',
+      'designation',
+      'status',
+      'permissions',
+      'isAdmin',
+      'profileRefId',
+      'assignedClasses',
+      'assignedSubjects',
+      'tokenValidAfter',
+    ];
+    if (forbiddenPrivilegeFields.some((field) => body[field] !== undefined)) {
+      return res.status(403).json({
+        success: false,
+        error: 'Client-side role or privilege assignment is not permitted.',
+      });
+    }
+
+    const name = String(body.name || '').trim();
+    const email = String(body.email || '').trim().toLowerCase();
+    const department = String(body.department || '').trim();
+    const password = String(body.password || '');
+    const confirmPassword = String(body.confirmPassword || '');
+    const mobileCheck = validateMobileNumberInput(body.mobileNumber ?? body.phone);
+    const empIdCheck = validateEmployeeIdInput(body.employeeId);
+
+    if (name.length < 2 || name.length > 100) {
+      return res.status(400).json({ success: false, error: 'Full Name must be between 2 and 100 characters.' });
+    }
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+      return res.status(400).json({ success: false, error: 'Please enter a valid Official College Email address.' });
+    }
+    if (!mobileCheck.valid) {
+      return res.status(400).json({
+        success: false,
+        error: 'Please enter a valid Mobile Number (10 to 15 digits).',
+      });
+    }
+    if (department.length < 2 || department.length > 100) {
+      return res.status(400).json({ success: false, error: 'Department is required (2–100 characters).' });
+    }
+    if (!empIdCheck.valid) {
+      return res.status(400).json({
+        success: false,
+        error: 'Employee ID is required (2–40 characters; letters, numbers, -, _, / only).',
+      });
+    }
+    if (password.length < 6 || password.length > 128) {
+      return res.status(400).json({
+        success: false,
+        error: 'Password must be between 6 and 128 characters.',
+      });
+    }
+    if (password !== confirmPassword) {
+      return res.status(400).json({
+        success: false,
+        error: 'Password and Confirm Password do not match.',
+      });
+    }
+
+    const { db, snapshot } = await loadDbWithSnapshot();
+
+    const envHodEmail = String(process.env.HOD_DEFAULT_EMAIL || '').trim().toLowerCase();
+    const duplicateEmail =
+      (envHodEmail && envHodEmail === email) ||
+      db.users.some(
+        (u) =>
+          (u.email && u.email.toLowerCase() === email) ||
+          (u.userId && u.userId.toLowerCase() === email)
+      ) ||
+      (db.professors || []).some(
+        (p: any) =>
+          (p.email && p.email.toLowerCase() === email) ||
+          (p.userId && p.userId.toLowerCase() === email)
+      );
+    if (duplicateEmail) {
+      return res.status(409).json({
+        success: false,
+        error: 'An account with this Official Email is already registered.',
+      });
+    }
+
+    const empIdLower = empIdCheck.value.toLowerCase();
+    const duplicateEmployeeId =
+      db.users.some(
+        (u) =>
+          (u.employeeId && u.employeeId.toLowerCase() === empIdLower) ||
+          (u.teacherId && u.teacherId.toLowerCase() === empIdLower)
+      ) ||
+      (db.professors || []).some((p: any) => p.teacherId && p.teacherId.toLowerCase() === empIdLower);
+    if (duplicateEmployeeId) {
+      return res.status(409).json({
+        success: false,
+        error: `Employee ID "${empIdCheck.value}" is already registered to another account.`,
+      });
+    }
+
+    const now = Date.now();
+    const hodUser: AuthUserRecord = {
+      id: 'usr_hod_' + now + '_' + Math.random().toString(36).substring(2, 6),
+      userId: email,
+      email,
+      name,
+      role: 'hod', // Strictly assigned server-side
+      passwordHash: hashPassword(password),
+      employeeId: empIdCheck.value,
+      mobileNumber: mobileCheck.value,
+      department,
+      designation: 'Head of Department (HOD)',
+      status: 'Active',
+      createdAt: now,
+    };
+
+    db.users.push(hodUser);
+    appendAuditLog(db, hodUser, {
+      action: 'HOD Profile Registered',
+      entityType: 'teacher',
+      entityId: hodUser.id,
+      targetLabel: `${hodUser.name} (${hodUser.employeeId})`,
+      previousValue: 'Unregistered',
+      newValue: `${hodUser.email} · ${hodUser.department}`,
+    });
+
+    if (!(await saveDbWithSnapshot(db, 'POST /api/auth/hod/register', snapshot))) {
+      return res.status(500).json({
+        success: false,
+        error: `Failed to save HOD profile to database. ${lastDbWriteError || 'Please verify database configuration.'}`,
+      });
+    }
+
+    return res.status(201).json({
+      success: true,
+      user: sanitizeUser(hodUser),
+      message: 'HOD profile registered successfully. Please sign in with your registered Official Email and Password.',
+    });
+  } catch (err: any) {
+    console.error('HOD registration error:', err);
+    const code = String(err?.code || '');
+    const msg = String(err?.message || '');
+    if (code === '42501' || /permission denied/i.test(msg)) {
+      return res.status(503).json({
+        success: false,
+        error:
+          'Database permission denied (42501): verify SUPABASE_SERVICE_ROLE_KEY is your server-only Service Role / Secret key (not the Publishable/Anon key) and run supabase/migrations/001_initial_schema.sql & 002_hod_registration_fields.sql.',
+      });
+    }
+    if (code === '42P01' || /relation .* does not exist/i.test(msg)) {
+      return res.status(503).json({
+        success: false,
+        error:
+          'Database tables are not initialized. Please run supabase/migrations/001_initial_schema.sql and 002_hod_registration_fields.sql in Supabase SQL Editor.',
+      });
+    }
+    if (code === 'PGRST204' || code === '42703' || /mobile_number|employee_id/i.test(msg)) {
+      return res.status(503).json({
+        success: false,
+        error:
+          'Database schema requires supabase/migrations/002_hod_registration_fields.sql (mobile_number and employee_id columns on public.users).',
+      });
+    }
+    res.status(500).json({ success: false, error: 'Failed to register HOD profile.' });
+  }
+});
+
 // Public Student & Teacher Self-Registration are STRICTLY DISABLED
 app.post('/api/auth/register/student', (_req: Request, res: Response) => {
   return res.status(403).json({
@@ -1612,7 +1802,11 @@ function findUserByIdentifier(db: DatabaseSchema, role: UserRole | undefined, ra
         u.userId.toLowerCase() === idLower
       );
     }
-    return (u.email && u.email.toLowerCase() === idLower) || u.userId.toLowerCase() === idLower;
+    return (
+      (u.email && u.email.toLowerCase() === idLower) ||
+      (u.employeeId && u.employeeId.toLowerCase() === idLower) ||
+      u.userId.toLowerCase() === idLower
+    );
   });
 }
 
@@ -5582,7 +5776,7 @@ app.put('/api/profile', requireAuth, async (req: AuthenticatedRequest, res: Resp
     const attemptedDesignationChange =
       body.designation !== undefined &&
       String(body.designation).trim() !== String(user.designation || '').trim();
-    const privilegedKeys = ['assignedClasses', 'assignedSubjects', 'teacherId', 'status', 'profileRefId', 'userId'];
+    const privilegedKeys = ['assignedClasses', 'assignedSubjects', 'teacherId', 'employeeId', 'status', 'profileRefId', 'userId'];
     const attemptedPrivilegeField = privilegedKeys.some((k) => body[k] !== undefined);
 
     if (attemptedRoleChange || attemptedDesignationChange || attemptedPrivilegeField) {
@@ -5615,6 +5809,38 @@ app.put('/api/profile', requireAuth, async (req: AuthenticatedRequest, res: Resp
         return res.status(400).json({ success: false, error: 'Department cannot be empty.' });
       }
       db.users[idx].department = cleanDepartment;
+    }
+    if (req.body?.mobileNumber !== undefined) {
+      const mobileCheck = validateMobileNumberInput(req.body.mobileNumber);
+      if (!mobileCheck.valid) {
+        return res.status(400).json({ success: false, error: 'Please enter a valid Mobile Number (10 to 15 digits).' });
+      }
+      db.users[idx].mobileNumber = mobileCheck.value;
+    }
+    if (req.body?.employeeId !== undefined) {
+      const empIdCheck = validateEmployeeIdInput(req.body.employeeId);
+      if (!empIdCheck.valid) {
+        return res.status(400).json({
+          success: false,
+          error: 'Employee ID must be 2–40 characters (letters, numbers, -, _, / only).',
+        });
+      }
+      const empLower = empIdCheck.value.toLowerCase();
+      const dupEmp =
+        db.users.some(
+          (u) =>
+            u.id !== user.id &&
+            ((u.employeeId && u.employeeId.toLowerCase() === empLower) ||
+              (u.teacherId && u.teacherId.toLowerCase() === empLower))
+        ) ||
+        (db.professors || []).some((p: any) => p.teacherId && p.teacherId.toLowerCase() === empLower);
+      if (dupEmp) {
+        return res.status(409).json({
+          success: false,
+          error: `Employee ID "${empIdCheck.value}" is already registered to another account.`,
+        });
+      }
+      db.users[idx].employeeId = empIdCheck.value;
     }
     if (req.body?.email !== undefined) {
       const nextEmail = String(req.body.email).trim().toLowerCase();

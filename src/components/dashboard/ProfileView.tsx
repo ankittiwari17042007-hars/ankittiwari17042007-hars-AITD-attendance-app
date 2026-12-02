@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { CurrentUser } from '../../types';
 import { updateOwnProfileAsync, deleteHodAccountAsync } from '../../utils/storage';
-import { User, Mail, ShieldCheck, BookOpen, Layers, Trash2, KeyRound } from 'lucide-react';
+import { User, Mail, ShieldCheck, BookOpen, Layers, Trash2, KeyRound, Phone, BadgeCheck } from 'lucide-react';
 import { DeleteConfirmationModal } from '../common/DeleteConfirmationModal';
 
 interface ProfileViewProps {
@@ -17,6 +17,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 }) => {
   const [name, setName] = useState(currentUser.name);
   const [email, setEmail] = useState(currentUser.email || '');
+  const [mobileNumber, setMobileNumber] = useState(currentUser.mobileNumber || '');
+  const [employeeId, setEmployeeId] = useState(currentUser.employeeId || '');
   const [designation, setDesignation] = useState(
     currentUser.designation || (currentUser.role === 'hod' ? 'Head of Department (HOD)' : 'Faculty')
   );
@@ -34,6 +36,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   useEffect(() => {
     setName(currentUser.name);
     setEmail(currentUser.email || '');
+    setMobileNumber(currentUser.mobileNumber || '');
+    setEmployeeId(currentUser.employeeId || '');
     setDesignation(
       currentUser.designation || (currentUser.role === 'hod' ? 'Head of Department (HOD)' : 'Faculty')
     );
@@ -53,6 +57,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       department: string;
       designation?: string;
       email?: string;
+      mobileNumber?: string;
+      employeeId?: string;
       currentPassword?: string;
       newPassword?: string;
     } = {
@@ -62,8 +68,26 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
     if (currentUser.role === 'hod') {
       const trimmedEmail = email.trim().toLowerCase();
+      const trimmedMobile = mobileNumber.trim();
+      const trimmedEmpId = employeeId.trim();
+      const mobileDigits = trimmedMobile.replace(/[^\d]/g, '');
+
       if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
         setFeedback({ type: 'error', message: 'Please enter a valid college email address.' });
+        return;
+      }
+      if (
+        trimmedMobile &&
+        (mobileDigits.length < 10 || mobileDigits.length > 15 || !/^[+\d\s()-]{7,20}$/.test(trimmedMobile))
+      ) {
+        setFeedback({ type: 'error', message: 'Please enter a valid Mobile Number (10 to 15 digits).' });
+        return;
+      }
+      if (trimmedEmpId && !/^[A-Za-z0-9/_-]{2,40}$/.test(trimmedEmpId)) {
+        setFeedback({
+          type: 'error',
+          message: 'Employee ID must be 2–40 characters (letters, numbers, -, _, / only).',
+        });
         return;
       }
       if (!designation.trim()) {
@@ -76,6 +100,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       }
       payload.designation = designation.trim();
       payload.email = trimmedEmail;
+      if (trimmedMobile) {
+        payload.mobileNumber = trimmedMobile;
+      }
+      if (trimmedEmpId) {
+        payload.employeeId = trimmedEmpId;
+      }
 
       if (newPassword) {
         if (!currentPassword) {
@@ -175,6 +205,30 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </span>
           <span className="text-white mt-1 block truncate">{currentUser.email}</span>
         </div>
+
+        {currentUser.role === 'hod' && (
+          <>
+            <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800">
+              <span className="text-xs text-slate-400 flex items-center space-x-1.5">
+                <BadgeCheck className="w-3.5 h-3.5 text-indigo-400" />
+                <span>Employee ID</span>
+              </span>
+              <span id="profile-employee-id-value" className="font-mono font-bold text-white mt-1 block">
+                {currentUser.employeeId || 'Not assigned'}
+              </span>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800">
+              <span className="text-xs text-slate-400 flex items-center space-x-1.5">
+                <Phone className="w-3.5 h-3.5 text-indigo-400" />
+                <span>Mobile Number</span>
+              </span>
+              <span id="profile-mobile-value" className="text-white mt-1 block">
+                {currentUser.mobileNumber || 'Not provided'}
+              </span>
+            </div>
+          </>
+        )}
       </div>
 
       {currentUser.role === 'teacher' && (
@@ -272,6 +326,37 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
           )}
         </div>
+
+        {currentUser.role === 'hod' && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label htmlFor="profile-employee-id-input" className="block text-xs font-semibold text-slate-300 mb-1">
+                Employee ID
+              </label>
+              <input
+                id="profile-employee-id-input"
+                type="text"
+                value={employeeId}
+                onChange={(e) => setEmployeeId(e.target.value)}
+                placeholder="AITD-HOD-01"
+                className="w-full px-3.5 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
+            <div>
+              <label htmlFor="profile-mobile-input" className="block text-xs font-semibold text-slate-300 mb-1">
+                Mobile Number
+              </label>
+              <input
+                id="profile-mobile-input"
+                type="tel"
+                value={mobileNumber}
+                onChange={(e) => setMobileNumber(e.target.value)}
+                placeholder="+91 9876543210"
+                className="w-full px-3.5 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
+          </div>
+        )}
 
         {currentUser.role === 'hod' && currentUser.id !== 'usr_hod_env' && (
           <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800 space-y-3">

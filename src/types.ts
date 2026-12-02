@@ -159,9 +159,11 @@ export interface CurrentUser {
   semester?: string;
   className?: string;
   section?: string;
-  // Teacher-specific fields
+  // Teacher / HOD-specific fields
   professorId?: string;
   teacherId?: string;
+  employeeId?: string;
+  mobileNumber?: string;
   designation?: string;
   department?: string;
   status?: 'Active' | 'Inactive';

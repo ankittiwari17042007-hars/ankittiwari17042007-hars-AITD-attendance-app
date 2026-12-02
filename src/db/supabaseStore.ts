@@ -26,6 +26,8 @@ export interface AuthUserRecord {
   className?: string;
   section?: string;
   teacherId?: string;
+  employeeId?: string;
+  mobileNumber?: string;
   designation?: string;
   department?: string;
   status?: 'Active' | 'Inactive';
@@ -94,8 +96,24 @@ export interface SupabaseEnvDiagnostics {
   hasUrl: boolean;
   hasServiceRoleKey: boolean;
   hasPublishableKeyOnly: boolean;
+  hasPublishableKeyInServiceSlot: boolean;
   hasDirectDbUrl: boolean;
   missingEnvVars: string[];
+}
+
+function isPublishableOrAnonKey(key: string): boolean {
+  if (!key) return false;
+  if (key.startsWith('sb_publishable_')) return true;
+  const parts = key.split('.');
+  if (parts.length === 3) {
+    try {
+      const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+      if (payload && payload.role === 'anon') return true;
+    } catch {
+      // ignore non-JWT key formats
+    }
+  }
+  return false;
 }
 
 export function getSupabaseEnvDiagnostics(): SupabaseEnvDiagnostics {
@@ -114,10 +132,15 @@ export function getSupabaseEnvDiagnostics(): SupabaseEnvDiagnostics {
       ''
   ).trim();
   const dbUrl = String(process.env.SUPABASE_DB_URL || process.env.DATABASE_URL || '').trim();
+  const wrongKeyType = isPublishableOrAnonKey(serviceKey);
 
   const missingEnvVars: string[] = [];
   if (!url) missingEnvVars.push('SUPABASE_URL');
-  if (!serviceKey) missingEnvVars.push('SUPABASE_SERVICE_ROLE_KEY');
+  if (!serviceKey) {
+    missingEnvVars.push('SUPABASE_SERVICE_ROLE_KEY');
+  } else if (wrongKeyType) {
+    missingEnvVars.push('SUPABASE_SERVICE_ROLE_KEY (currently set to a publishable/anon key; replace with service_role / sb_secret_ key)');
+  }
 
   const isValidHttpUrl = /^https?:\/\/.+/i.test(url);
   if (url && !isValidHttpUrl) {
@@ -130,6 +153,7 @@ export function getSupabaseEnvDiagnostics(): SupabaseEnvDiagnostics {
     hasUrl: Boolean(url && isValidHttpUrl),
     hasServiceRoleKey: Boolean(serviceKey),
     hasPublishableKeyOnly: Boolean(publishableKey && !serviceKey),
+    hasPublishableKeyInServiceSlot: wrongKeyType,
     hasDirectDbUrl: Boolean(dbUrl),
     missingEnvVars,
   };
@@ -279,6 +303,8 @@ export function mapUserToRow(u: AuthUserRecord) {
     class_name: u.className ?? null,
     section: u.section ?? null,
     teacher_id: u.teacherId ?? null,
+    employee_id: u.employeeId ?? null,
+    mobile_number: u.mobileNumber ?? null,
     designation: u.designation ?? null,
     department: u.department ?? null,
     status: u.status === 'Inactive' ? 'Inactive' : 'Active',
@@ -307,6 +333,8 @@ export function mapRowToUser(row: any): AuthUserRecord {
     ...(row.class_name ? { className: row.class_name } : {}),
     ...(row.section ? { section: row.section } : {}),
     ...(row.teacher_id ? { teacherId: row.teacher_id } : {}),
+    ...(row.employee_id ? { employeeId: row.employee_id } : {}),
+    ...(row.mobile_number ? { mobileNumber: row.mobile_number } : {}),
     ...(row.designation ? { designation: row.designation } : {}),
     ...(row.department ? { department: row.department } : {}),
     status: row.status === 'Inactive' ? 'Inactive' : 'Active',
@@ -791,6 +819,26 @@ async function batchUpsertRows(
     const chunk = rows.slice(i, i + chunkSize);
     const { error } = await client.from(table).upsert(chunk, { onConflict });
     if (error) {
+      const missingNewUserCols =
+        table === 'users' &&
+        (error.code === 'PGRST204' || error.code === '42703') &&
+        /(mobile_number|employee_id)/i.test(error.message || '');
+      if (missingNewUserCols) {
+        const hasHodExtraFields = chunk.some(
+          (r) => Boolean(r.mobile_number) || Boolean(r.employee_id)
+        );
+        if (!hasHodExtraFields) {
+          const legacyChunk = chunk.map(({ mobile_number: _m, employee_id: _e, ...rest }) => rest);
+          const { error: retryErr } = await client.from(table).upsert(legacyChunk, { onConflict });
+          if (!retryErr) continue;
+        } else {
+          const schemaErr: any = new Error(
+            'Supabase schema update required: run supabase/migrations/002_hod_registration_fields.sql in Supabase SQL Editor to add mobile_number and employee_id columns.'
+          );
+          schemaErr.code = error.code;
+          throw schemaErr;
+        }
+      }
       const wrapped: any = new Error(
         `Supabase upsert failed on "${table}": ${error.message} (${error.code || 'ERR'})`
       );
@@ -1144,12 +1192,18 @@ export async function checkSupabaseConnection(): Promise<{
     const latencyMs = Date.now() - started;
     if (error) {
       const schemaMissing = error.code === '42P01' || /relation .* does not exist/i.test(error.message);
+      const permissionDenied = error.code === '42501' || /permission denied/i.test(error.message);
+      const diag = getSupabaseEnvDiagnostics();
       return {
         connected: !schemaMissing,
         schemaReady: false,
         latencyMs,
         error: schemaMissing
           ? 'Supabase connected, but PostgreSQL tables are not initialized. Run supabase/migrations/001_initial_schema.sql in Supabase SQL Editor.'
+          : permissionDenied
+          ? diag.hasPublishableKeyInServiceSlot
+            ? 'Supabase permission denied (42501): SUPABASE_SERVICE_ROLE_KEY is currently set to a Publishable/Anon key. Replace it with your server-only service_role (or sb_secret_...) key.'
+            : 'Supabase permission denied (42501): verify SUPABASE_SERVICE_ROLE_KEY is your server-only Service Role / Secret key and run supabase/migrations/001_initial_schema.sql & 002_hod_registration_fields.sql in Supabase SQL Editor.'
           : `${error.message} (${error.code || 'ERR'})`,
       };
     }
