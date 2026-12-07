@@ -1,7 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { CurrentUser } from '../../types';
-import { updateOwnProfileAsync, deleteHodAccountAsync } from '../../utils/storage';
-import { User, Mail, ShieldCheck, BookOpen, Layers, Trash2, KeyRound, Phone, BadgeCheck } from 'lucide-react';
+import {
+  updateOwnProfileAsync,
+  deleteHodAccountAsync,
+  listHodInvitationsAsync,
+  createHodInvitationAsync,
+  revokeHodInvitationAsync,
+  HodInvitationSummary,
+} from '../../utils/storage';
+import { User, Mail, ShieldCheck, BookOpen, Layers, Trash2, KeyRound, Phone, BadgeCheck, Copy, Check } from 'lucide-react';
 import { DeleteConfirmationModal } from '../common/DeleteConfirmationModal';
 
 interface ProfileViewProps {
@@ -33,6 +40,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
 
+  // One-time HOD invitation management state
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteTtlHours, setInviteTtlHours] = useState(24);
+  const [generatedInviteCode, setGeneratedInviteCode] = useState<string | null>(null);
+  const [copiedInvite, setCopiedInvite] = useState(false);
+  const [isCreatingInvite, setIsCreatingInvite] = useState(false);
+  const [invitations, setInvitations] = useState<HodInvitationSummary[]>([]);
+
   useEffect(() => {
     setName(currentUser.name);
     setEmail(currentUser.email || '');
@@ -43,6 +58,48 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     );
     setDepartment(currentUser.department || 'Computer Science & Engineering');
   }, [currentUser]);
+
+  useEffect(() => {
+    if (currentUser.role !== 'hod') return;
+    let active = true;
+    listHodInvitationsAsync().then((res) => {
+      if (active && res.success) setInvitations(res.invitations);
+    });
+    return () => {
+      active = false;
+    };
+  }, [currentUser.role]);
+
+  const handleGenerateInvite = async () => {
+    setFeedback(null);
+    setGeneratedInviteCode(null);
+    setCopiedInvite(false);
+    setIsCreatingInvite(true);
+    const res = await createHodInvitationAsync({
+      invitedEmail: inviteEmail.trim() || undefined,
+      department: department.trim() || undefined,
+      ttlHours: inviteTtlHours,
+    });
+    setIsCreatingInvite(false);
+    if (!res.success || !res.inviteCode) {
+      setFeedback({ type: 'error', message: res.error || 'Could not generate HOD invitation code.' });
+      return;
+    }
+    setGeneratedInviteCode(res.inviteCode);
+    setInviteEmail('');
+    const listRes = await listHodInvitationsAsync();
+    if (listRes.success) setInvitations(listRes.invitations);
+  };
+
+  const handleRevokeInvite = async (id: string) => {
+    setFeedback(null);
+    const res = await revokeHodInvitationAsync(id);
+    if (!res.success) {
+      setFeedback({ type: 'error', message: res.error || 'Failed to revoke invitation.' });
+      return;
+    }
+    setInvitations((prev) => prev.map((inv) => (inv.id === id ? { ...inv, status: 'revoked', revoked: true } : inv)));
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -406,6 +463,95 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </button>
       </form>
 
+      {currentUser.role === 'hod' && (
+        <div className="p-4 rounded-xl bg-indigo-950/20 border border-indigo-500/30 space-y-3">
+          <div className="flex items-start space-x-2.5">
+            <KeyRound className="w-4 h-4 text-indigo-400 shrink-0 mt-0.5" />
+            <div>
+              <h2 className="text-sm font-bold text-indigo-200">HOD Registration Invitations</h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Public HOD registration is locked. Generate a single-use invitation code to authorize another HOD account.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+            <input
+              type="email"
+              aria-label="Optional recipient official email for HOD invitation"
+              value={inviteEmail}
+              onChange={(e) => setInviteEmail(e.target.value)}
+              placeholder="Optional: restrict to official email"
+              className="flex-1 px-3.5 py-2 bg-slate-950 border border-indigo-500/30 rounded-xl text-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+            <select
+              aria-label="Invitation validity duration"
+              value={inviteTtlHours}
+              onChange={(e) => setInviteTtlHours(Number(e.target.value) || 24)}
+              className="px-3 py-2 bg-slate-950 border border-indigo-500/30 rounded-xl text-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              <option value={6}>6 hours</option>
+              <option value={24}>24 hours</option>
+              <option value={72}>3 days</option>
+              <option value={168}>7 days</option>
+            </select>
+            <button
+              type="button"
+              disabled={isCreatingInvite}
+              onClick={handleGenerateInvite}
+              className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer shrink-0"
+            >
+              {isCreatingInvite ? 'Generating...' : 'Generate Invite Code'}
+            </button>
+          </div>
+          {generatedInviteCode && (
+            <div className="p-3 rounded-xl bg-slate-950 border border-emerald-500/40 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-[11px] text-emerald-300 font-semibold">
+                  Copy this one-time code now (it will not be shown again):
+                </p>
+                <p className="text-xs font-mono text-white break-all mt-0.5">{generatedInviteCode}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(generatedInviteCode);
+                  setCopiedInvite(true);
+                  window.setTimeout(() => setCopiedInvite(false), 2000);
+                }}
+                className="px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-200 text-xs inline-flex items-center space-x-1 shrink-0 cursor-pointer"
+              >
+                {copiedInvite ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedInvite ? 'Copied' : 'Copy'}</span>
+              </button>
+            </div>
+          )}
+          {invitations.length > 0 && (
+            <div className="space-y-1.5 pt-1">
+              {invitations.slice(0, 5).map((inv) => (
+                <div
+                  key={inv.id}
+                  className="flex items-center justify-between gap-2 text-xs px-3 py-2 rounded-lg bg-slate-950/70 border border-slate-800"
+                >
+                  <div className="min-w-0 truncate text-slate-300">
+                    <span className="font-medium text-white">{inv.invitedEmail || 'Any Official Email'}</span>
+                    <span className="text-slate-500"> · {inv.status.toUpperCase()}</span>
+                  </div>
+                  {inv.status === 'active' && (
+                    <button
+                      type="button"
+                      onClick={() => handleRevokeInvite(inv.id)}
+                      className="text-rose-300 hover:text-rose-200 text-[11px] font-semibold cursor-pointer shrink-0"
+                    >
+                      Revoke
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {currentUser.role === 'hod' && currentUser.id !== 'usr_hod_env' && (
         <div className="p-4 rounded-xl bg-rose-950/20 border border-rose-500/30 space-y-3">
           <div className="flex items-start space-x-2.5">
@@ -413,7 +559,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <div>
               <h2 className="text-sm font-bold text-rose-200">Delete HOD Account</h2>
               <p className="text-xs text-slate-400 mt-0.5">
-                Permanently remove this HOD account from the database so a new HOD account can be initialized if needed.
+                Current password verification is mandatory. At least one other active HOD account must exist before deleting your account.
               </p>
             </div>
           </div>

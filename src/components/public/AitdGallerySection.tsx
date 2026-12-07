@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
   AITD_GALLERY_ALBUMS,
-  AitdGalleryAlbum,
   AitdGalleryPhoto,
 } from '../../data/aitdGallery';
 import {
@@ -12,7 +11,6 @@ import {
   X,
   Maximize2,
   Calendar,
-  Layers,
   Image as ImageIcon,
 } from 'lucide-react';
 
@@ -175,11 +173,20 @@ export const AitdGallerySection: React.FC = () => {
 
         {/* Photo Gallery Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
-          {currentPhotos.map((photo, index) => (
+          {currentPhotos.map((photo) => (
             <div
               key={photo.id}
               id={`photo-card-${photo.id}`}
+              role="button"
+              tabIndex={0}
+              aria-label={`Open photo: ${photo.caption}`}
               onClick={() => handleOpenPhoto(photo)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  handleOpenPhoto(photo);
+                }
+              }}
               className="group relative rounded-2xl overflow-hidden bg-slate-900 border border-slate-800 hover:border-indigo-500/50 shadow-md hover:shadow-xl transition-all duration-200 cursor-pointer flex flex-col"
             >
               <div className="relative aspect-[4/3] w-full overflow-hidden bg-slate-950">

@@ -672,12 +672,26 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
 
         {/* Mobile Drawer */}
         {isMobileMenuOpen && (
-          <div className="fixed inset-0 z-50 lg:hidden flex">
-            <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm" onClick={() => setIsMobileMenuOpen(false)} />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Student Navigation Menu"
+            className="fixed inset-0 z-50 lg:hidden flex"
+          >
+            <div
+              className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm"
+              onClick={() => setIsMobileMenuOpen(false)}
+              aria-hidden="true"
+            />
             <div className="relative w-72 max-w-[82vw] bg-slate-900 h-full flex flex-col z-10 border-r border-slate-800">
               <div className="p-4 border-b border-slate-800 flex items-center justify-between">
                 <span className="text-xs font-bold uppercase text-white">Student Menu</span>
-                <button onClick={() => setIsMobileMenuOpen(false)} className="p-1 text-slate-400">
+                <button
+                  type="button"
+                  aria-label="Close navigation menu"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className="p-1 text-slate-400 hover:text-white cursor-pointer"
+                >
                   <X className="w-5 h-5" />
                 </button>
               </div>
@@ -707,10 +721,10 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
         )}
 
         {/* Main Content */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+        <main id="main-content" tabIndex={-1} className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 focus:outline-none">
           <div className="max-w-6xl mx-auto space-y-6">
             {loading ? (
-              <div className="py-20 flex flex-col items-center justify-center text-slate-400">
+              <div role="status" aria-live="polite" className="py-20 flex flex-col items-center justify-center text-slate-400">
                 <Loader2 className="w-8 h-8 animate-spin text-indigo-400 mb-3" />
                 <p className="text-sm">Loading your attendance records...</p>
               </div>

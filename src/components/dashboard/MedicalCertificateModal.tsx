@@ -6,12 +6,7 @@ import {
   CheckCircle2,
   AlertCircle,
   Clock,
-  User,
-  GraduationCap,
-  Layers,
-  ZoomIn,
   Trash2,
-  Calendar,
   Eye,
   Plus,
   ShieldAlert,
@@ -324,11 +319,17 @@ export const MedicalCertificateModal: React.FC<MedicalCertificateModalProps> = (
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="medical-cert-modal-title"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
+    >
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-slate-950/85 backdrop-blur-sm transition-opacity"
         onClick={onClose}
+        aria-hidden="true"
       />
 
       {/* Modal Dialog */}
@@ -341,7 +342,7 @@ export const MedicalCertificateModal: React.FC<MedicalCertificateModalProps> = (
             </div>
             <div>
               <div className="flex items-center space-x-2">
-                <h2 className="text-lg sm:text-xl font-bold text-white tracking-tight">
+                <h2 id="medical-cert-modal-title" className="text-lg sm:text-xl font-bold text-white tracking-tight">
                   Medical Certificate Attendance Increment
                 </h2>
                 <span className="px-2 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 text-[10px] font-bold border border-indigo-500/30 uppercase tracking-wider">
@@ -847,16 +848,23 @@ export const MedicalCertificateModal: React.FC<MedicalCertificateModalProps> = (
 
       {/* Certificate Inspector Modal ("View Certificate") */}
       {inspectingCert && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-md">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="medical-cert-preview-title"
+          className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-md"
+        >
           <div className="relative w-full max-w-2xl bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
             <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-950/70">
               <div className="flex items-center space-x-2">
                 <FileText className="w-5 h-5 text-indigo-400" />
-                <h3 className="text-base font-bold text-white">
+                <h3 id="medical-cert-preview-title" className="text-base font-bold text-white">
                   Medical Certificate Preview
                 </h3>
               </div>
               <button
+                type="button"
+                aria-label="Close certificate preview"
                 onClick={() => setInspectingCert(null)}
                 className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
               >

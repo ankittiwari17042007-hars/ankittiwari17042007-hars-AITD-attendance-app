@@ -555,15 +555,19 @@ export const SettingsView: React.FC = () => {
           <div className="space-y-4">
             <div
               className={`p-4 rounded-xl border text-xs sm:text-sm flex items-start space-x-3 ${
-                dbDiagnostics.writable
-                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
-                  : 'bg-rose-500/10 border-rose-500/30 text-rose-200'
+                !dbDiagnostics.writable
+                  ? 'bg-rose-500/10 border-rose-500/30 text-rose-200'
+                  : dbDiagnostics.storageMode === 'local-filesystem'
+                  ? 'bg-amber-500/10 border-amber-500/30 text-amber-200'
+                  : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
               }`}
             >
-              {dbDiagnostics.writable ? (
-                <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
-              ) : (
+              {!dbDiagnostics.writable ? (
                 <ShieldAlert className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+              ) : dbDiagnostics.storageMode === 'local-filesystem' ? (
+                <AlertCircle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+              ) : (
+                <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
               )}
               <div className="space-y-1">
                 <p className="font-semibold text-white">
@@ -571,8 +575,12 @@ export const SettingsView: React.FC = () => {
                     ? dbDiagnostics.writable
                       ? 'Supabase PostgreSQL Connected & Writable'
                       : 'Supabase PostgreSQL Attention Required'
+                    : dbDiagnostics.storageMode === 'local-filesystem'
+                    ? dbDiagnostics.writable
+                      ? 'Ephemeral Local Disk Active (Not Durable)'
+                      : 'Local Disk Write Issue Detected'
                     : dbDiagnostics.writable
-                    ? 'Persistent Database Writable & Healthy'
+                    ? 'Custom Directory Storage Writable'
                     : 'Database Write Issue Detected'}
                 </p>
                 <p className="text-xs opacity-90">

@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
 export type UserRole = 'student' | 'teacher' | 'hod';
@@ -53,6 +54,33 @@ export interface PasswordResetEntry {
   createdAt: number;
 }
 
+export interface LoginSecurityRecord {
+  key: string;
+  scope: 'account' | 'ip' | 'ip_account' | 'register_ip';
+  role?: string | null;
+  identifierHash?: string | null;
+  ipHash?: string | null;
+  failedCount: number;
+  lockedUntil: number;
+  windowStartedAt: number;
+  lastFailedAt: number;
+  updatedAt: number;
+}
+
+export interface HodInvitationRecord {
+  id: string;
+  tokenHash: string;
+  invitedEmail?: string | null;
+  department?: string | null;
+  createdByUserId: string;
+  createdByName?: string | null;
+  expiresAt: number;
+  usedAt?: number | null;
+  usedByUserId?: string | null;
+  revoked: boolean;
+  createdAt: number;
+}
+
 export interface DatabaseSchema {
   users: AuthUserRecord[];
   students: any[];
@@ -90,16 +118,67 @@ export function createDefaultSettings(): AcademicSettings {
   };
 }
 
+export const REQUIRED_SUPABASE_TABLES_001 = [
+  'academic_settings',
+  'app_secrets',
+  'professors',
+  'classes',
+  'students',
+  'users',
+  'subjects',
+  'assignments',
+  'attendance',
+  'attendance_records',
+  'medical_certificates',
+  'attendance_corrections',
+  'audit_logs',
+  'notifications',
+  'alert_history',
+  'password_resets',
+  'revoked_tokens',
+] as const;
+
+export const REQUIRED_SUPABASE_TABLES_003 = [
+  'login_security_state',
+  'hod_invitations',
+] as const;
+
+export const REQUIRED_SUPABASE_TABLES = [
+  ...REQUIRED_SUPABASE_TABLES_001,
+  ...REQUIRED_SUPABASE_TABLES_003,
+] as const;
+
+export interface NormalizedSupabaseUrlResult {
+  valid: boolean;
+  baseUrl: string | null;
+  wasNormalized: boolean;
+  hadDuplicateRestPath: boolean;
+  strippedPath: string | null;
+  error?: string;
+  warning?: string;
+}
+
 export interface SupabaseEnvDiagnostics {
   configured: boolean;
   url: string | null;
   hasUrl: boolean;
+  urlWasNormalized: boolean;
+  hadDuplicateRestPath: boolean;
+  strippedPath: string | null;
+  urlWarning: string | null;
   hasServiceRoleKey: boolean;
   hasPublishableKeyOnly: boolean;
   hasPublishableKeyInServiceSlot: boolean;
   hasDirectDbUrl: boolean;
   missingEnvVars: string[];
 }
+
+const SUPABASE_SERVICE_PATH_REGEX =
+  /\/(?:rest|auth|storage|realtime|functions|graphql)\/v\d+(?:\/.*)?$/i;
+const SUPABASE_CLOUD_HOST_REGEX =
+  /^[a-z0-9-]+\.supabase\.(?:co|in|net|red)$/i;
+const SUPABASE_DASHBOARD_HOST_REGEX =
+  /^(?:app\.)?supabase\.(?:com|io)$/i;
 
 function isPublishableOrAnonKey(key: string): boolean {
   if (!key) return false;
@@ -116,13 +195,221 @@ function isPublishableOrAnonKey(key: string): boolean {
   return false;
 }
 
+function normalizeEnvValue(raw: unknown): string {
+  let val = String(raw ?? '')
+    .replace(/[\u200B-\u200D\uFEFF\u00A0]/g, ' ')
+    .trim();
+  if (
+    (val.startsWith('"') && val.endsWith('"') && val.length >= 2) ||
+    (val.startsWith("'") && val.endsWith("'") && val.length >= 2) ||
+    (val.startsWith('`') && val.endsWith('`') && val.length >= 2)
+  ) {
+    val = val.slice(1, -1).trim();
+  }
+  return val;
+}
+
+/**
+ * Normalizes and validates SUPABASE_URL into the canonical project base URL
+ * (e.g. "https://PROJECT_REF.supabase.co") without trailing slashes, query strings,
+ * hash fragments, or duplicated API path prefixes such as "/rest/v1" that trigger
+ * PostgREST PGRST125 ("Invalid path specified in request URL").
+ */
+export function normalizeSupabaseProjectUrl(rawInput: unknown): NormalizedSupabaseUrlResult {
+  let cleaned = normalizeEnvValue(rawInput);
+  let wasNormalized = false;
+
+  if (/^(?:VITE_)?SUPABASE_URL\s*=\s*/i.test(cleaned)) {
+    cleaned = normalizeEnvValue(cleaned.replace(/^(?:VITE_)?SUPABASE_URL\s*=\s*/i, ''));
+    wasNormalized = true;
+  }
+
+  if (!cleaned) {
+    return {
+      valid: false,
+      baseUrl: null,
+      wasNormalized: false,
+      hadDuplicateRestPath: false,
+      strippedPath: null,
+      error: 'SUPABASE_URL',
+    };
+  }
+
+  if (/^postgres(?:ql)?:\/\//i.test(cleaned)) {
+    return {
+      valid: false,
+      baseUrl: null,
+      wasNormalized: false,
+      hadDuplicateRestPath: false,
+      strippedPath: null,
+      error:
+        'SUPABASE_URL (currently a PostgreSQL URI; use the HTTPS Project URL https://PROJECT_REF.supabase.co)',
+    };
+  }
+
+  if (/\s/.test(cleaned)) {
+    return {
+      valid: false,
+      baseUrl: null,
+      wasNormalized: false,
+      hadDuplicateRestPath: false,
+      strippedPath: null,
+      error: 'SUPABASE_URL (contains whitespace or newlines; expected https://PROJECT_REF.supabase.co)',
+    };
+  }
+
+  if (!/^https?:\/\//i.test(cleaned)) {
+    return {
+      valid: false,
+      baseUrl: null,
+      wasNormalized: false,
+      hadDuplicateRestPath: false,
+      strippedPath: null,
+      error: 'SUPABASE_URL (must be https://PROJECT_REF.supabase.co)',
+    };
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(cleaned);
+  } catch {
+    return {
+      valid: false,
+      baseUrl: null,
+      wasNormalized: false,
+      hadDuplicateRestPath: false,
+      strippedPath: null,
+      error: 'SUPABASE_URL (invalid URL; expected https://PROJECT_REF.supabase.co)',
+    };
+  }
+
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    return {
+      valid: false,
+      baseUrl: null,
+      wasNormalized: false,
+      hadDuplicateRestPath: false,
+      strippedPath: null,
+      error: 'SUPABASE_URL (must use https://)',
+    };
+  }
+
+  if (parsed.username || parsed.password) {
+    return {
+      valid: false,
+      baseUrl: null,
+      wasNormalized: false,
+      hadDuplicateRestPath: false,
+      strippedPath: null,
+      error: 'SUPABASE_URL (must not contain embedded credentials; expected https://PROJECT_REF.supabase.co)',
+    };
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  if (!host) {
+    return {
+      valid: false,
+      baseUrl: null,
+      wasNormalized: false,
+      hadDuplicateRestPath: false,
+      strippedPath: null,
+      error: 'SUPABASE_URL (missing hostname; expected https://PROJECT_REF.supabase.co)',
+    };
+  }
+
+  if (SUPABASE_DASHBOARD_HOST_REGEX.test(host)) {
+    return {
+      valid: false,
+      baseUrl: null,
+      wasNormalized: false,
+      hadDuplicateRestPath: false,
+      strippedPath: null,
+      error:
+        'SUPABASE_URL (points to the Supabase Dashboard web app; use https://PROJECT_REF.supabase.co from Settings -> Data API)',
+    };
+  }
+
+  const isLocalHost = host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1';
+  if (parsed.protocol === 'http:' && !isLocalHost) {
+    if (SUPABASE_CLOUD_HOST_REGEX.test(host)) {
+      parsed.protocol = 'https:';
+      wasNormalized = true;
+    } else {
+      return {
+        valid: false,
+        baseUrl: null,
+        wasNormalized: false,
+        hadDuplicateRestPath: false,
+        strippedPath: null,
+        error: 'SUPABASE_URL (must use https:// for remote Supabase projects)',
+      };
+    }
+  }
+
+  const rawPathname = parsed.pathname || '/';
+  const collapsedPath = rawPathname.replace(/\/{2,}/g, '/').replace(/\/+$/, '');
+  const hadExtraPath = collapsedPath !== '';
+  const hadDuplicateRestPath = /\/rest\/v\d+(?:\/|$)/i.test(collapsedPath);
+  const hadQueryOrHash = Boolean(parsed.search || parsed.hash);
+
+  let strippedPath: string | null = null;
+  let finalPath = '';
+
+  if (SUPABASE_CLOUD_HOST_REGEX.test(host)) {
+    // Hosted Supabase project base URL is always https://PROJECT_REF.supabase.co with no subpath.
+    if (hadExtraPath) {
+      strippedPath = collapsedPath;
+      wasNormalized = true;
+    }
+    finalPath = '';
+  } else if (SUPABASE_SERVICE_PATH_REGEX.test(collapsedPath)) {
+    const match = collapsedPath.match(SUPABASE_SERVICE_PATH_REGEX);
+    strippedPath = match ? match[0] : collapsedPath;
+    finalPath = collapsedPath.replace(SUPABASE_SERVICE_PATH_REGEX, '').replace(/\/+$/, '');
+    wasNormalized = true;
+  } else if (hadExtraPath) {
+    strippedPath = collapsedPath;
+    finalPath = '';
+    wasNormalized = true;
+  }
+
+  if (hadQueryOrHash) {
+    wasNormalized = true;
+  }
+
+  const baseUrl = `${parsed.protocol}//${parsed.host}${finalPath}`.replace(/\/+$/, '');
+
+  const warnings: string[] = [];
+  if (hadDuplicateRestPath) {
+    warnings.push(
+      `SUPABASE_URL included API subpath "${strippedPath}" and was normalized to the base project origin to prevent duplicated /rest/v1 requests (PGRST125). Update your SUPABASE_URL secret to https://PROJECT_REF.supabase.co.`
+    );
+  } else if (strippedPath) {
+    warnings.push(
+      `SUPABASE_URL included trailing path "${strippedPath}" and was normalized to the base project origin. Update your SUPABASE_URL secret to https://PROJECT_REF.supabase.co.`
+    );
+  }
+  if (hadQueryOrHash) {
+    warnings.push('SUPABASE_URL included query parameters or a hash fragment which were removed.');
+  }
+
+  return {
+    valid: true,
+    baseUrl,
+    wasNormalized,
+    hadDuplicateRestPath,
+    strippedPath,
+    warning: warnings.length > 0 ? warnings.join(' ') : undefined,
+  };
+}
+
 export function getSupabaseEnvDiagnostics(): SupabaseEnvDiagnostics {
-  const rawUrl = String(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim();
-  const url = rawUrl.replace(/\/+$/, '');
-  const serviceKey = String(
+  const rawUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
+  const urlDiag = normalizeSupabaseProjectUrl(rawUrl);
+  const serviceKey = normalizeEnvValue(
     process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY || ''
-  ).trim();
-  const publishableKey = String(
+  );
+  const publishableKey = normalizeEnvValue(
     process.env.SUPABASE_PUBLISHABLE_KEY ||
       process.env.SUPABASE_PUBLISHABLE_DEFAULT_KEY ||
       process.env.SUPABASE_ANON_KEY ||
@@ -130,27 +417,30 @@ export function getSupabaseEnvDiagnostics(): SupabaseEnvDiagnostics {
       process.env.VITE_SUPABASE_PUBLISHABLE_DEFAULT_KEY ||
       process.env.VITE_SUPABASE_ANON_KEY ||
       ''
-  ).trim();
-  const dbUrl = String(process.env.SUPABASE_DB_URL || process.env.DATABASE_URL || '').trim();
+  );
+  const dbUrl = normalizeEnvValue(process.env.SUPABASE_DB_URL || process.env.DATABASE_URL || '');
   const wrongKeyType = isPublishableOrAnonKey(serviceKey);
 
   const missingEnvVars: string[] = [];
-  if (!url) missingEnvVars.push('SUPABASE_URL');
+  if (!urlDiag.valid) {
+    missingEnvVars.push(urlDiag.error || 'SUPABASE_URL');
+  }
   if (!serviceKey) {
     missingEnvVars.push('SUPABASE_SERVICE_ROLE_KEY');
   } else if (wrongKeyType) {
-    missingEnvVars.push('SUPABASE_SERVICE_ROLE_KEY (currently set to a publishable/anon key; replace with service_role / sb_secret_ key)');
-  }
-
-  const isValidHttpUrl = /^https?:\/\/.+/i.test(url);
-  if (url && !isValidHttpUrl) {
-    missingEnvVars.push('SUPABASE_URL (must be https://...)');
+    missingEnvVars.push(
+      'SUPABASE_SERVICE_ROLE_KEY (currently set to a publishable/anon key; replace with service_role / sb_secret_ key)'
+    );
   }
 
   return {
-    configured: Boolean(url && isValidHttpUrl && serviceKey),
-    url: url || null,
-    hasUrl: Boolean(url && isValidHttpUrl),
+    configured: Boolean(urlDiag.valid && urlDiag.baseUrl && serviceKey),
+    url: urlDiag.baseUrl,
+    hasUrl: Boolean(urlDiag.valid && urlDiag.baseUrl),
+    urlWasNormalized: urlDiag.wasNormalized,
+    hadDuplicateRestPath: urlDiag.hadDuplicateRestPath,
+    strippedPath: urlDiag.strippedPath,
+    urlWarning: urlDiag.warning || null,
     hasServiceRoleKey: Boolean(serviceKey),
     hasPublishableKeyOnly: Boolean(publishableKey && !serviceKey),
     hasPublishableKeyInServiceSlot: wrongKeyType,
@@ -160,21 +450,21 @@ export function getSupabaseEnvDiagnostics(): SupabaseEnvDiagnostics {
 }
 
 let cachedClient: SupabaseClient | null = null;
-let cachedClientSignature = '';
+let cachedClientUrl = '';
+let cachedClientKey = '';
 
 export function getSupabaseAdminClient(): SupabaseClient | null {
   const envDiag = getSupabaseEnvDiagnostics();
   if (!envDiag.configured || !envDiag.url) return null;
 
-  const serviceKey = String(
+  const serviceKey = normalizeEnvValue(
     process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY || ''
-  ).trim();
-  const sig = `${envDiag.url}::${serviceKey.slice(0, 12)}`;
-  if (cachedClient && cachedClientSignature === sig) {
+  );
+  if (cachedClient && cachedClientUrl === envDiag.url && cachedClientKey === serviceKey) {
     return cachedClient;
   }
 
-  cachedClient = createClient(envDiag.url, serviceKey, {
+  const client = createClient(envDiag.url, serviceKey, {
     auth: {
       autoRefreshToken: false,
       persistSession: false,
@@ -183,7 +473,18 @@ export function getSupabaseAdminClient(): SupabaseClient | null {
       schema: 'public',
     },
   });
-  cachedClientSignature = sig;
+
+  // Defensive sanity assertion: ensure PostgREST URL never duplicates /rest/v1
+  const resolvedRestUrl = String((client as any)?.rest?.url || '');
+  if (/\/rest\/v\d+\/rest\/v\d+/i.test(resolvedRestUrl)) {
+    throw new Error(
+      'Supabase client resolved a duplicated /rest/v1 endpoint path. Set SUPABASE_URL strictly to https://PROJECT_REF.supabase.co.'
+    );
+  }
+
+  cachedClient = client;
+  cachedClientUrl = envDiag.url;
+  cachedClientKey = serviceKey;
   return cachedClient;
 }
 
@@ -1168,60 +1469,477 @@ export async function isTokenRevokedInSupabase(tokenHash: string): Promise<boole
   }
 }
 
+// ---------------- MULTI-INSTANCE LOGIN SECURITY & HOD INVITATIONS ----------------
+
+let warnedMissingLoginSecurityTable = false;
+let warnedMissingHodInvitationsTable = false;
+
+function isMissingRelationError(err: any): boolean {
+  const code = String(err?.code || '');
+  const msg = String(err?.message || '');
+  return code === '42P01' || code === 'PGRST205' || /relation .* does not exist|could not find the table/i.test(msg);
+}
+
+export async function getLoginSecurityStatesFromSupabase(
+  keys: string[]
+): Promise<{ available: boolean; records: Map<string, LoginSecurityRecord> }> {
+  const records = new Map<string, LoginSecurityRecord>();
+  const client = getSupabaseAdminClient();
+  if (!client || keys.length === 0) return { available: false, records };
+  try {
+    const { data, error } = await client
+      .from('login_security_state')
+      .select('key, scope, role, identifier_hash, ip_hash, failed_count, locked_until, window_started_at, last_failed_at, updated_at')
+      .in('key', keys);
+    if (error) {
+      if (isMissingRelationError(error)) {
+        if (!warnedMissingLoginSecurityTable) {
+          warnedMissingLoginSecurityTable = true;
+          console.warn('[SUPABASE_WARN] Table public.login_security_state not found. Run supabase/migrations/003_phase1_security_hardening.sql.');
+        }
+        return { available: false, records };
+      }
+      return { available: false, records };
+    }
+    for (const row of data || []) {
+      records.set(String(row.key), {
+        key: String(row.key),
+        scope: row.scope,
+        role: row.role ?? null,
+        identifierHash: row.identifier_hash ?? null,
+        ipHash: row.ip_hash ?? null,
+        failedCount: Number(row.failed_count) || 0,
+        lockedUntil: Number(row.locked_until) || 0,
+        windowStartedAt: Number(row.window_started_at) || 0,
+        lastFailedAt: Number(row.last_failed_at) || 0,
+        updatedAt: Number(row.updated_at) || Date.now(),
+      });
+    }
+    return { available: true, records };
+  } catch {
+    return { available: false, records };
+  }
+}
+
+export async function upsertLoginSecurityStateInSupabase(record: LoginSecurityRecord): Promise<boolean> {
+  const client = getSupabaseAdminClient();
+  if (!client) return false;
+  try {
+    const { error } = await client.from('login_security_state').upsert(
+      {
+        key: record.key,
+        scope: record.scope,
+        role: record.role ?? null,
+        identifier_hash: record.identifierHash ?? null,
+        ip_hash: record.ipHash ?? null,
+        failed_count: Math.max(0, Math.floor(record.failedCount)),
+        locked_until: Math.max(0, Math.floor(record.lockedUntil)),
+        window_started_at: Math.max(0, Math.floor(record.windowStartedAt)),
+        last_failed_at: Math.max(0, Math.floor(record.lastFailedAt)),
+        updated_at: Math.floor(record.updatedAt || Date.now()),
+      },
+      { onConflict: 'key' }
+    );
+    if (error) {
+      if (isMissingRelationError(error) && !warnedMissingLoginSecurityTable) {
+        warnedMissingLoginSecurityTable = true;
+        console.warn('[SUPABASE_WARN] Table public.login_security_state not found. Run supabase/migrations/003_phase1_security_hardening.sql.');
+      }
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function deleteLoginSecurityStatesInSupabase(keys: string[]): Promise<boolean> {
+  const client = getSupabaseAdminClient();
+  if (!client || keys.length === 0) return false;
+  try {
+    const { error } = await client.from('login_security_state').delete().in('key', keys);
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+export async function deleteLoginSecurityByIdentifierInSupabase(
+  role: string,
+  identifierHash: string
+): Promise<boolean> {
+  const client = getSupabaseAdminClient();
+  if (!client || !role || !identifierHash) return false;
+  try {
+    const { error } = await client
+      .from('login_security_state')
+      .delete()
+      .eq('role', role)
+      .eq('identifier_hash', identifierHash)
+      .in('scope', ['account', 'ip_account']);
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+function mapRowToHodInvite(row: any): HodInvitationRecord {
+  return {
+    id: String(row.id),
+    tokenHash: String(row.token_hash),
+    invitedEmail: row.invited_email ?? null,
+    department: row.department ?? null,
+    createdByUserId: String(row.created_by_user_id),
+    createdByName: row.created_by_name ?? null,
+    expiresAt: Number(row.expires_at) || 0,
+    usedAt: row.used_at !== null && row.used_at !== undefined ? Number(row.used_at) : null,
+    usedByUserId: row.used_by_user_id ?? null,
+    revoked: Boolean(row.revoked),
+    createdAt: Number(row.created_at) || 0,
+  };
+}
+
+export async function getHodInviteByHashFromSupabase(
+  tokenHash: string
+): Promise<{ available: boolean; invite: HodInvitationRecord | null }> {
+  const client = getSupabaseAdminClient();
+  if (!client) return { available: false, invite: null };
+  try {
+    const { data, error } = await client
+      .from('hod_invitations')
+      .select('*')
+      .eq('token_hash', tokenHash)
+      .maybeSingle();
+    if (error) {
+      if (isMissingRelationError(error) && !warnedMissingHodInvitationsTable) {
+        warnedMissingHodInvitationsTable = true;
+        console.warn('[SUPABASE_WARN] Table public.hod_invitations not found. Run supabase/migrations/003_phase1_security_hardening.sql.');
+      }
+      return { available: false, invite: null };
+    }
+    return { available: true, invite: data ? mapRowToHodInvite(data) : null };
+  } catch {
+    return { available: false, invite: null };
+  }
+}
+
+export async function insertHodInviteInSupabase(
+  invite: HodInvitationRecord
+): Promise<{ ok: boolean; missingTable?: boolean; error?: string }> {
+  const client = getSupabaseAdminClient();
+  if (!client) return { ok: false, error: 'Supabase not configured.' };
+  try {
+    const { error } = await client.from('hod_invitations').insert({
+      id: invite.id,
+      token_hash: invite.tokenHash,
+      invited_email: invite.invitedEmail ?? null,
+      department: invite.department ?? null,
+      created_by_user_id: invite.createdByUserId,
+      created_by_name: invite.createdByName ?? null,
+      expires_at: invite.expiresAt,
+      used_at: invite.usedAt ?? null,
+      used_by_user_id: invite.usedByUserId ?? null,
+      revoked: invite.revoked,
+      created_at: invite.createdAt,
+    });
+    if (error) {
+      if (isMissingRelationError(error)) {
+        return {
+          ok: false,
+          missingTable: true,
+          error: 'Run supabase/migrations/003_phase1_security_hardening.sql to enable HOD invitations in Supabase.',
+        };
+      }
+      return { ok: false, error: error.message };
+    }
+    return { ok: true };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || 'Failed to store HOD invitation.' };
+  }
+}
+
+export async function listHodInvitesFromSupabase(): Promise<{
+  available: boolean;
+  invites: HodInvitationRecord[];
+}> {
+  const client = getSupabaseAdminClient();
+  if (!client) return { available: false, invites: [] };
+  try {
+    const { data, error } = await client
+      .from('hod_invitations')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(50);
+    if (error) {
+      return { available: false, invites: [] };
+    }
+    return { available: true, invites: (data || []).map(mapRowToHodInvite) };
+  } catch {
+    return { available: false, invites: [] };
+  }
+}
+
+export async function markHodInviteUsedInSupabase(
+  id: string,
+  usedByUserId: string,
+  usedAt: number
+): Promise<boolean> {
+  const client = getSupabaseAdminClient();
+  if (!client) return false;
+  try {
+    const { data, error } = await client
+      .from('hod_invitations')
+      .update({ used_at: usedAt, used_by_user_id: usedByUserId })
+      .eq('id', id)
+      .is('used_at', null)
+      .eq('revoked', false)
+      .select('id');
+    return !error && Array.isArray(data) && data.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+export async function revokeHodInviteInSupabase(id: string): Promise<boolean> {
+  const client = getSupabaseAdminClient();
+  if (!client) return false;
+  try {
+    const { data, error } = await client
+      .from('hod_invitations')
+      .update({ revoked: true })
+      .eq('id', id)
+      .is('used_at', null)
+      .select('id');
+    return !error && Array.isArray(data) && data.length > 0;
+  } catch {
+    return false;
+  }
+}
+
 // ---------------- HEALTH & WRITE PROBE ----------------
 
-export async function checkSupabaseConnection(): Promise<{
+export interface SupabaseConnectionStatus {
   connected: boolean;
   schemaReady: boolean;
   latencyMs: number;
+  tablesChecked: number;
+  missingTables?: string[];
+  missingMigrations?: string[];
+  urlWarning?: string;
   error?: string;
-}> {
+}
+
+function isMissingTableError(error: { code?: string; message?: string } | null | undefined): boolean {
+  if (!error) return false;
+  return (
+    error.code === '42P01' ||
+    error.code === 'PGRST205' ||
+    /relation .* does not exist|could not find the table/i.test(error.message || '')
+  );
+}
+
+function isMissingColumnError(error: { code?: string; message?: string } | null | undefined): boolean {
+  if (!error) return false;
+  return (
+    error.code === '42703' ||
+    error.code === 'PGRST204' ||
+    /column .* does not exist|could not find the .* column/i.test(error.message || '')
+  );
+}
+
+const SCHEMA_READY_CACHE_TTL_MS = 60_000;
+let cachedSchemaReadyUrl = '';
+let cachedSchemaReadyAt = 0;
+
+export async function checkSupabaseConnection(options?: {
+  forceFullCheck?: boolean;
+}): Promise<SupabaseConnectionStatus> {
   const started = Date.now();
+  const diag = getSupabaseEnvDiagnostics();
   const client = getSupabaseAdminClient();
-  if (!client) {
-    const diag = getSupabaseEnvDiagnostics();
+  if (!client || !diag.url) {
     return {
       connected: false,
       schemaReady: false,
       latencyMs: Date.now() - started,
+      tablesChecked: 0,
+      missingTables: [],
+      missingMigrations: [],
       error: `Missing server credentials: ${diag.missingEnvVars.join(', ')}`,
     };
   }
   try {
-    const { error } = await client.from('academic_settings').select('id').eq('id', 1).maybeSingle();
-    const latencyMs = Date.now() - started;
+    // 1. Always execute a live, read-only zero-row GET ping against academic_settings
+    // (avoid head:true because postgrest-js v2.120 swallows HTTP 404 JSON error bodies on HEAD)
+    const { error } = await client
+      .from('academic_settings')
+      .select('id')
+      .limit(0);
+
     if (error) {
-      const schemaMissing = error.code === '42P01' || /relation .* does not exist/i.test(error.message);
-      const permissionDenied = error.code === '42501' || /permission denied/i.test(error.message);
-      const diag = getSupabaseEnvDiagnostics();
+      cachedSchemaReadyAt = 0;
+      const latencyMs = Date.now() - started;
+      const invalidPath =
+        error.code === 'PGRST125' || /invalid path specified in request url/i.test(error.message || '');
+      const schemaMissing = isMissingTableError(error);
+      const permissionDenied = error.code === '42501' || /permission denied/i.test(error.message || '');
+      const invalidApiKey = /invalid api key|invalid jwt|unauthorized|apikey/i.test(error.message || '');
+
       return {
-        connected: !schemaMissing,
+        connected: schemaMissing,
         schemaReady: false,
         latencyMs,
-        error: schemaMissing
-          ? 'Supabase connected, but PostgreSQL tables are not initialized. Run supabase/migrations/001_initial_schema.sql in Supabase SQL Editor.'
+        tablesChecked: 1,
+        missingTables: schemaMissing ? ['academic_settings'] : [],
+        missingMigrations: schemaMissing
+          ? [
+              '001_initial_schema.sql',
+              '002_hod_registration_fields.sql',
+              '003_phase1_security_hardening.sql',
+            ]
+          : [],
+        ...(diag.urlWarning ? { urlWarning: diag.urlWarning } : {}),
+        error: invalidPath
+          ? 'Invalid path specified in request URL (PGRST125). Verify SUPABASE_URL is strictly your base project URL (https://PROJECT_REF.supabase.co) without /rest/v1, trailing paths, or query parameters.'
+          : schemaMissing
+          ? 'Supabase connected, but PostgreSQL tables are not initialized. Run supabase/migrations/001_initial_schema.sql, 002_hod_registration_fields.sql, and 003_phase1_security_hardening.sql in Supabase SQL Editor.'
+          : invalidApiKey
+          ? 'Supabase rejected the API key (Invalid API key). Configure the exact server-only SUPABASE_SERVICE_ROLE_KEY (service_role or sb_secret_...) from Supabase Settings -> API matching your SUPABASE_URL, without extra spaces or quotes.'
           : permissionDenied
           ? diag.hasPublishableKeyInServiceSlot
             ? 'Supabase permission denied (42501): SUPABASE_SERVICE_ROLE_KEY is currently set to a Publishable/Anon key. Replace it with your server-only service_role (or sb_secret_...) key.'
-            : 'Supabase permission denied (42501): verify SUPABASE_SERVICE_ROLE_KEY is your server-only Service Role / Secret key and run supabase/migrations/001_initial_schema.sql & 002_hod_registration_fields.sql in Supabase SQL Editor.'
+            : 'Supabase permission denied (42501): verify SUPABASE_SERVICE_ROLE_KEY is your server-only Service Role / Secret key and run supabase/migrations/001, 002, and 003 in Supabase SQL Editor.'
           : `${error.message} (${error.code || 'ERR'})`,
       };
     }
-    return { connected: true, schemaReady: true, latencyMs };
+
+    // Reuse verified 19-table schema status briefly (60s) per base URL so live health pings stay fast
+    const now = Date.now();
+    if (
+      !options?.forceFullCheck &&
+      cachedSchemaReadyUrl === diag.url &&
+      cachedSchemaReadyAt > 0 &&
+      now - cachedSchemaReadyAt < SCHEMA_READY_CACHE_TTL_MS
+    ) {
+      return {
+        connected: true,
+        schemaReady: true,
+        latencyMs: now - started,
+        tablesChecked: REQUIRED_SUPABASE_TABLES.length,
+        missingTables: [],
+        missingMigrations: [],
+        ...(diag.urlWarning ? { urlWarning: diag.urlWarning } : {}),
+      };
+    }
+
+    // 2. Verify remaining 18 required tables + migration 002 users columns in ONE parallel round-trip
+    const remainingTables = REQUIRED_SUPABASE_TABLES.filter((t) => t !== 'academic_settings');
+    const [tableChecks, mig002Res] = await Promise.all([
+      Promise.all(
+        remainingTables.map(async (table) => {
+          const res = await client.from(table).select('*').limit(0);
+          return { table, error: res.error };
+        })
+      ),
+      client.from('users').select('id, mobile_number, employee_id').limit(0),
+    ]);
+
+    const latencyMs = Date.now() - started;
+    const missingTables: string[] = [];
+    const unexpectedErrors: string[] = [];
+
+    for (const check of tableChecks) {
+      if (!check.error) continue;
+      if (isMissingTableError(check.error)) {
+        missingTables.push(check.table);
+      } else {
+        unexpectedErrors.push(`${check.table}: ${check.error.message} (${check.error.code || 'ERR'})`);
+      }
+    }
+
+    const missingMigrations: string[] = [];
+    if (missingTables.some((t) => (REQUIRED_SUPABASE_TABLES_001 as readonly string[]).includes(t))) {
+      missingMigrations.push('001_initial_schema.sql');
+    }
+    const missing002Cols =
+      !missingTables.includes('users') && isMissingColumnError(mig002Res.error);
+    if (missing002Cols) {
+      missingMigrations.push('002_hod_registration_fields.sql');
+    }
+    if (missingTables.some((t) => (REQUIRED_SUPABASE_TABLES_003 as readonly string[]).includes(t))) {
+      missingMigrations.push('003_phase1_security_hardening.sql');
+    }
+
+    if (unexpectedErrors.length > 0) {
+      cachedSchemaReadyAt = 0;
+      return {
+        connected: true,
+        schemaReady: false,
+        latencyMs,
+        tablesChecked: REQUIRED_SUPABASE_TABLES.length,
+        missingTables,
+        missingMigrations,
+        ...(diag.urlWarning ? { urlWarning: diag.urlWarning } : {}),
+        error: `Schema verification failed: ${unexpectedErrors[0]}`,
+      };
+    }
+
+    if (missingTables.length > 0 || missing002Cols) {
+      cachedSchemaReadyAt = 0;
+      const parts: string[] = [];
+      if (missingTables.length > 0) {
+        parts.push(`missing tables: ${missingTables.join(', ')}`);
+      }
+      if (missing002Cols) {
+        parts.push('missing users columns: mobile_number, employee_id');
+      }
+      return {
+        connected: true,
+        schemaReady: false,
+        latencyMs,
+        tablesChecked: REQUIRED_SUPABASE_TABLES.length,
+        missingTables,
+        missingMigrations,
+        ...(diag.urlWarning ? { urlWarning: diag.urlWarning } : {}),
+        error: `Supabase connected, but schema is incomplete (${parts.join('; ')}). Run ${missingMigrations.join(', ')} in Supabase SQL Editor.`,
+      };
+    }
+
+    cachedSchemaReadyUrl = diag.url;
+    cachedSchemaReadyAt = Date.now();
+    return {
+      connected: true,
+      schemaReady: true,
+      latencyMs,
+      tablesChecked: REQUIRED_SUPABASE_TABLES.length,
+      missingTables: [],
+      missingMigrations: [],
+      ...(diag.urlWarning ? { urlWarning: diag.urlWarning } : {}),
+    };
   } catch (err: any) {
+    cachedSchemaReadyAt = 0;
     return {
       connected: false,
       schemaReady: false,
       latencyMs: Date.now() - started,
+      tablesChecked: 0,
+      missingTables: [],
+      missingMigrations: [],
+      ...(diag.urlWarning ? { urlWarning: diag.urlWarning } : {}),
       error: err?.message || 'Failed to connect to Supabase PostgreSQL.',
     };
   }
 }
 
+/**
+ * Controlled write -> read -> delete verification using an isolated temporary record
+ * in public.revoked_tokens. Never modifies real attendance, user, or academic records.
+ */
 export async function runSupabaseWriteProbe(): Promise<{
   success: boolean;
   latencyMs: number;
   updatedAt?: number;
+  cleanedUp?: boolean;
   error?: string;
 }> {
   const started = Date.now();
@@ -1229,55 +1947,77 @@ export async function runSupabaseWriteProbe(): Promise<{
   if (!client) {
     return { success: false, latencyMs: 0, error: 'Supabase credentials are not configured.' };
   }
+
+  const probeTs = Date.now();
+  const probeKey = `__aitd_write_probe_${crypto.randomUUID()}__`;
+  const probeExpiresAt = probeTs + 60_000;
+  let inserted = false;
+  let cleanedUp = false;
+
   try {
-    const probeTs = Date.now();
-    const { data: existing, error: readErr } = await client
-      .from('academic_settings')
-      .select('id, academic_year, default_admission_year, branch_codes, attendance_threshold')
-      .eq('id', 1)
-      .maybeSingle();
-    if (readErr) {
-      return { success: false, latencyMs: Date.now() - started, error: readErr.message };
-    }
-
-    const defaults = createDefaultSettings();
-    const payload = existing
-      ? { ...existing, updated_at: probeTs }
-      : {
-          id: 1,
-          academic_year: defaults.academicYear,
-          default_admission_year: defaults.defaultAdmissionYear,
-          branch_codes: defaults.branchCodes,
-          attendance_threshold: defaults.attendanceThreshold,
-          updated_at: probeTs,
-        };
-
-    const { error: writeErr } = await client
-      .from('academic_settings')
-      .upsert(payload, { onConflict: 'id' });
-    if (writeErr) {
-      return { success: false, latencyMs: Date.now() - started, error: writeErr.message };
-    }
-
-    const { data: verify, error: verifyErr } = await client
-      .from('academic_settings')
-      .select('updated_at')
-      .eq('id', 1)
-      .maybeSingle();
-    if (verifyErr || Number(verify?.updated_at) !== probeTs) {
+    const { error: insertErr } = await client
+      .from('revoked_tokens')
+      .insert({ token_hash: probeKey, expires_at: probeExpiresAt });
+    if (insertErr) {
       return {
         success: false,
         latencyMs: Date.now() - started,
-        error: verifyErr?.message || 'Probe read-after-write mismatch.',
+        cleanedUp: false,
+        error: `Probe insert failed: ${insertErr.message} (${insertErr.code || 'ERR'})`,
+      };
+    }
+    inserted = true;
+
+    const { data: verify, error: verifyErr } = await client
+      .from('revoked_tokens')
+      .select('token_hash, expires_at')
+      .eq('token_hash', probeKey)
+      .maybeSingle();
+    if (verifyErr || !verify || Number(verify.expires_at) !== probeExpiresAt) {
+      return {
+        success: false,
+        latencyMs: Date.now() - started,
+        cleanedUp: false,
+        error: verifyErr
+          ? `Probe read failed: ${verifyErr.message} (${verifyErr.code || 'ERR'})`
+          : 'Probe read-after-write mismatch.',
       };
     }
 
-    return { success: true, latencyMs: Date.now() - started, updatedAt: probeTs };
+    const { error: deleteErr } = await client
+      .from('revoked_tokens')
+      .delete()
+      .eq('token_hash', probeKey);
+    if (deleteErr) {
+      return {
+        success: false,
+        latencyMs: Date.now() - started,
+        cleanedUp: false,
+        error: `Probe cleanup delete failed: ${deleteErr.message} (${deleteErr.code || 'ERR'})`,
+      };
+    }
+    cleanedUp = true;
+
+    return {
+      success: true,
+      latencyMs: Date.now() - started,
+      updatedAt: probeTs,
+      cleanedUp: true,
+    };
   } catch (err: any) {
     return {
       success: false,
       latencyMs: Date.now() - started,
+      cleanedUp,
       error: err?.message || 'Supabase write probe failed.',
     };
+  } finally {
+    if (inserted && !cleanedUp) {
+      try {
+        await client.from('revoked_tokens').delete().eq('token_hash', probeKey);
+      } catch {
+        // Best-effort cleanup if an unexpected error interrupted verification
+      }
+    }
   }
 }

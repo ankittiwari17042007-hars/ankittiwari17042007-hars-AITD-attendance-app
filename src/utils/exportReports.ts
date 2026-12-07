@@ -1,5 +1,4 @@
-import { jsPDF } from 'jspdf';
-import autoTable from 'jspdf-autotable';
+// PDF libraries (jsPDF + autotable) are loaded dynamically on export to keep initial bundle small.
 
 export interface ExportTableOptions {
   filename: string;
@@ -11,8 +10,16 @@ export interface ExportTableOptions {
   summaryLines?: string[];
 }
 
+export function neutralizeCsvCell(val: string | number): string {
+  const str = String(val ?? '');
+  if (/^[=+\-@\t\r]/.test(str)) {
+    return `'${str}`;
+  }
+  return str;
+}
+
 export function exportAttendanceCsv(options: ExportTableOptions): void {
-  const escapeCsv = (val: string | number) => `"${String(val).replace(/"/g, '""')}"`;
+  const escapeCsv = (val: string | number) => `"${neutralizeCsvCell(val).replace(/"/g, '""')}"`;
   const lines: string[] = [
     options.headers.map(escapeCsv).join(','),
     ...options.rows.map((row) => row.map(escapeCsv).join(',')),
@@ -31,7 +38,12 @@ export function exportAttendanceCsv(options: ExportTableOptions): void {
   URL.revokeObjectURL(url);
 }
 
-export function exportAttendancePdf(options: ExportTableOptions): void {
+export async function exportAttendancePdf(options: ExportTableOptions): Promise<void> {
+  const [{ jsPDF }, autoTableMod] = await Promise.all([
+    import('jspdf'),
+    import('jspdf-autotable'),
+  ]);
+  const autoTable = autoTableMod.default;
   const doc = new jsPDF({
     orientation: options.headers.length > 6 ? 'landscape' : 'portrait',
     unit: 'pt',

@@ -5,8 +5,6 @@ import {
   GraduationCap,
   Layers,
   Search,
-  PlusCircle,
-  TrendingDown,
   UserCheck,
   FileText,
 } from 'lucide-react';

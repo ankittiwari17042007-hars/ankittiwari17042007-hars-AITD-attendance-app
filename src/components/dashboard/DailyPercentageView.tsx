@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { getClasses, calculateDailyStats, DATA_SYNC_EVENT } from '../../utils/storage';
-import { Percent, Calendar, Layers, CheckCircle, XCircle, Users } from 'lucide-react';
+import { Percent, Layers, CheckCircle, XCircle, Users } from 'lucide-react';
 
 export const DailyPercentageView: React.FC = () => {
   const [syncTick, setSyncTick] = useState(0);

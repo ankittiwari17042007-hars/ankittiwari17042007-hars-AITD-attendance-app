@@ -770,7 +770,12 @@ export const StudentHistoryView: React.FC = () => {
 
       {/* Send Alert Confirmation Modal */}
       {isAlertModalOpen && searchResult?.student && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="student-alert-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md"
+        >
           <div className="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-6 space-y-4">
             <div className="flex items-start justify-between">
               <div className="flex items-center space-x-3">
@@ -778,7 +783,7 @@ export const StudentHistoryView: React.FC = () => {
                   <MailWarning className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-bold text-white">Send Attendance Warning Alert</h3>
+                  <h3 id="student-alert-modal-title" className="text-lg font-bold text-white">Send Attendance Warning Alert</h3>
                   <p className="text-xs text-slate-400">
                     Notify student via registered email (if configured) &amp; Student Portal alert
                   </p>
@@ -786,6 +791,7 @@ export const StudentHistoryView: React.FC = () => {
               </div>
               <button
                 type="button"
+                aria-label="Close warning alert modal"
                 onClick={() => setIsAlertModalOpen(false)}
                 className="p-1.5 rounded-lg text-slate-400 hover:text-white cursor-pointer"
               >
@@ -872,13 +878,20 @@ export const StudentHistoryView: React.FC = () => {
 
       {/* Image Preview Modal */}
       {inspectingCertImage && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-md">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="history-cert-preview-title"
+          className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-md"
+        >
           <div className="relative w-full max-w-2xl bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-4 flex flex-col max-h-[90vh]">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <h4 className="text-sm font-bold text-white">Medical Certificate Proof</h4>
+              <h4 id="history-cert-preview-title" className="text-sm font-bold text-white">Medical Certificate Proof</h4>
               <button
+                type="button"
+                aria-label="Close medical certificate proof"
                 onClick={() => setInspectingCertImage(null)}
-                className="px-2 py-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 text-xs"
+                className="px-2 py-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 text-xs cursor-pointer"
               >
                 Close
               </button>

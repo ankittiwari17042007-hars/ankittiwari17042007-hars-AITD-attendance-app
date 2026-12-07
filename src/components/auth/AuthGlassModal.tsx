@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { CurrentUser, UserRole } from '../../types';
 import {
+  getHodRegistrationStatus,
+  HodRegistrationStatus,
   loginWithRole,
   registerHodAccount,
 } from '../../utils/storage';
@@ -33,7 +35,18 @@ import {
   Phone,
   BadgeCheck,
   UserPlus,
+  Clock,
 } from 'lucide-react';
+
+function formatLockoutCountdown(totalSeconds: number): string {
+  const secs = Math.max(0, Math.ceil(totalSeconds));
+  const h = Math.floor(secs / 3600);
+  const m = Math.floor((secs % 3600) / 60);
+  const s = secs % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  if (h > 0) return `${pad(h)}:${pad(m)}:${pad(s)}`;
+  return `${pad(m)}:${pad(s)}`;
+}
 
 interface AuthGlassModalProps {
   isOpen: boolean;
@@ -70,8 +83,15 @@ export const AuthGlassModal: React.FC<AuthGlassModalProps> = ({
   const [hodEmployeeId, setHodEmployeeId] = useState('');
   const [hodPassword, setHodPassword] = useState('');
   const [hodConfirmPassword, setHodConfirmPassword] = useState('');
+  const [hodSetupSecret, setHodSetupSecret] = useState('');
+  const [hodInviteCode, setHodInviteCode] = useState('');
+  const [hodStatus, setHodStatus] = useState<HodRegistrationStatus | null>(null);
   const [showHodPassword, setShowHodPassword] = useState(false);
   const [showHodConfirmPassword, setShowHodConfirmPassword] = useState(false);
+
+  // Server-enforced progressive failed-login lockout countdown
+  const [lockoutEndsAt, setLockoutEndsAt] = useState<number>(0);
+  const [lockoutRemainingSec, setLockoutRemainingSec] = useState<number>(0);
 
   // HOD / Teacher OTP Forgot Password State
   const [forgotStep, setForgotStep] = useState<ForgotStep>('identifier');
@@ -136,6 +156,34 @@ export const AuthGlassModal: React.FC<AuthGlassModalProps> = ({
     }
   }, [role, mode]);
 
+  useEffect(() => {
+    if (!isOpen || role !== 'hod') return;
+    let active = true;
+    getHodRegistrationStatus().then((status) => {
+      if (active) setHodStatus(status);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isOpen, role, mode]);
+
+  useEffect(() => {
+    if (!lockoutEndsAt || lockoutEndsAt <= Date.now()) {
+      setLockoutRemainingSec(0);
+      return;
+    }
+    const tick = () => {
+      const rem = Math.max(0, Math.ceil((lockoutEndsAt - Date.now()) / 1000));
+      setLockoutRemainingSec(rem);
+      if (rem <= 0) {
+        setLockoutEndsAt(0);
+      }
+    };
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [lockoutEndsAt]);
+
   if (!isOpen) return null;
 
   const resetForgotFlow = () => {
@@ -183,6 +231,13 @@ export const AuthGlassModal: React.FC<AuthGlassModalProps> = ({
       return;
     }
 
+    if (lockoutRemainingSec > 0) {
+      setError(
+        `Too many failed login attempts. Please wait ${formatLockoutCountdown(lockoutRemainingSec)} before trying again.`
+      );
+      return;
+    }
+
     setIsSubmitting(true);
     const result = await loginWithRole({
       role,
@@ -194,8 +249,18 @@ export const AuthGlassModal: React.FC<AuthGlassModalProps> = ({
     setIsSubmitting(false);
 
     if (result.success && result.user) {
+      setLockoutEndsAt(0);
+      setLockoutRemainingSec(0);
       onLoginSuccess(result.user);
     } else {
+      if (result.locked && (result.retryAfterSeconds || result.lockedUntil)) {
+        const endsAt =
+          result.lockedUntil && result.lockedUntil > Date.now()
+            ? result.lockedUntil
+            : Date.now() + (result.retryAfterSeconds || 60) * 1000;
+        setLockoutEndsAt(endsAt);
+        setLockoutRemainingSec(Math.max(1, Math.ceil((endsAt - Date.now()) / 1000)));
+      }
       setError(result.error || 'Authentication failed. Please check your credentials.');
     }
   };
@@ -241,6 +306,16 @@ export const AuthGlassModal: React.FC<AuthGlassModalProps> = ({
       return;
     }
 
+    const isBootstrapMode = hodStatus?.registrationMode === 'bootstrap';
+    if (isBootstrapMode && !hodSetupSecret.trim()) {
+      setError('Initial HOD setup secret is required to register the first HOD account.');
+      return;
+    }
+    if (!isBootstrapMode && !hodInviteCode.trim()) {
+      setError('A valid one-time HOD invitation code issued by an active HOD is required.');
+      return;
+    }
+
     setIsSubmitting(true);
     const res = await registerHodAccount({
       name: trimmedName,
@@ -250,6 +325,9 @@ export const AuthGlassModal: React.FC<AuthGlassModalProps> = ({
       employeeId: trimmedEmployeeId,
       password: hodPassword,
       confirmPassword: hodConfirmPassword,
+      ...(isBootstrapMode
+        ? { setupSecret: hodSetupSecret.trim() }
+        : { inviteCode: hodInviteCode.trim() }),
     });
     setIsSubmitting(false);
 
@@ -262,9 +340,12 @@ export const AuthGlassModal: React.FC<AuthGlassModalProps> = ({
       setHodEmployeeId('');
       setHodPassword('');
       setHodConfirmPassword('');
+      setHodSetupSecret('');
+      setHodInviteCode('');
       setShowHodPassword(false);
       setShowHodConfirmPassword(false);
       setMode('login');
+      setHodStatus({ hodConfigured: true, bootstrapSecretConfigured: Boolean(hodStatus?.bootstrapSecretConfigured), registrationMode: 'invite_or_hod' });
       setSuccessMsg(
         res.message ||
           'HOD profile created successfully! Sign in below with your registered Official Email and Password.'
@@ -520,9 +601,11 @@ export const AuthGlassModal: React.FC<AuthGlassModalProps> = ({
               {error && (
                 <div
                   id="auth-error-alert"
+                  role="alert"
+                  aria-live="assertive"
                   className="p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/35 flex items-start space-x-2.5 text-rose-200 text-xs sm:text-sm"
                 >
-                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
                   <span>{error}</span>
                 </div>
               )}
@@ -530,9 +613,11 @@ export const AuthGlassModal: React.FC<AuthGlassModalProps> = ({
               {successMsg && (
                 <div
                   id="auth-success-alert"
+                  role="status"
+                  aria-live="polite"
                   className="p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/35 flex items-start space-x-2.5 text-emerald-200 text-xs sm:text-sm"
                 >
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
                   <span>{successMsg}</span>
                 </div>
               )}
@@ -618,16 +703,34 @@ export const AuthGlassModal: React.FC<AuthGlassModalProps> = ({
                     </div>
                   </div>
 
+                  {lockoutRemainingSec > 0 && (
+                    <div
+                      role="alert"
+                      className="flex items-center space-x-2.5 px-3.5 py-2.5 rounded-xl bg-amber-500/15 border border-amber-400/35 text-amber-200 text-xs"
+                    >
+                      <Clock className="w-4 h-4 shrink-0 text-amber-300" />
+                      <span>
+                        Login temporarily locked. Try again in{' '}
+                        <strong className="font-mono text-white">
+                          {formatLockoutCountdown(lockoutRemainingSec)}
+                        </strong>
+                        .
+                      </span>
+                    </div>
+                  )}
+
                   <button
                     id="submit-login-button"
                     type="submit"
-                    disabled={isSubmitting}
+                    disabled={isSubmitting || lockoutRemainingSec > 0}
                     className="w-full flex items-center justify-center space-x-2 py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm shadow-lg transition-colors cursor-pointer disabled:opacity-50"
                   >
                     {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Lock className="w-4 h-4" />}
                     <span>
                       {isSubmitting
                         ? 'Verifying Credentials...'
+                        : lockoutRemainingSec > 0
+                        ? `Locked (${formatLockoutCountdown(lockoutRemainingSec)})`
                         : `Sign In as ${role === 'hod' ? 'HOD' : role === 'teacher' ? 'Teacher' : 'Student'}`}
                     </span>
                   </button>
@@ -641,13 +744,15 @@ export const AuthGlassModal: React.FC<AuthGlassModalProps> = ({
                     )}
                     {role === 'teacher' && (
                       <p className="text-slate-400">
-                        Teacher accounts are created and assigned exclusively by Professors or the Head of Department (HOD).
+                        Teacher accounts are created and assigned exclusively by the Head of Department (HOD).
                       </p>
                     )}
                     {role === 'hod' && (
                       <div className="space-y-2.5 text-center">
                         <p className="text-slate-400">
-                          New Head of Department? Register your institutional HOD profile to access the HOD Panel.
+                          {hodStatus?.registrationMode === 'bootstrap'
+                            ? 'Initial setup: register the first HOD profile using your server setup secret.'
+                            : 'Have an official HOD invitation code? Complete your authorized HOD registration.'}
                         </p>
                         <button
                           id="create-hod-profile-btn"
@@ -821,6 +926,52 @@ export const AuthGlassModal: React.FC<AuthGlassModalProps> = ({
                       </div>
                     </div>
                   </div>
+
+                  {hodStatus?.registrationMode === 'bootstrap' ? (
+                    <div>
+                      <label htmlFor="hod-register-setup-secret" className="block text-xs font-semibold text-slate-300 mb-1">
+                        Initial Setup Secret *
+                      </label>
+                      <div className="relative">
+                        <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          id="hod-register-setup-secret"
+                          type="password"
+                          required
+                          value={hodSetupSecret}
+                          onChange={(e) => setHodSetupSecret(e.target.value)}
+                          placeholder="Enter server HOD_BOOTSTRAP_SECRET"
+                          className="w-full pl-10 pr-4 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white placeholder-slate-500 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                      </div>
+                      {hodStatus && !hodStatus.bootstrapSecretConfigured && (
+                        <p className="text-[11px] text-amber-300 mt-1">
+                          Server setup secret is not configured yet. Set <code>HOD_BOOTSTRAP_SECRET</code> in server environment secrets first.
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <div>
+                      <label htmlFor="hod-register-invite-code" className="block text-xs font-semibold text-slate-300 mb-1">
+                        One-Time HOD Invitation Code *
+                      </label>
+                      <div className="relative">
+                        <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          id="hod-register-invite-code"
+                          type="text"
+                          required
+                          value={hodInviteCode}
+                          onChange={(e) => setHodInviteCode(e.target.value)}
+                          placeholder="AITD-HOD-..."
+                          className="w-full pl-10 pr-4 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white placeholder-slate-500 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                      </div>
+                      <p className="text-[11px] text-slate-400 mt-1">
+                        Request an invitation code from an existing active HOD (generated under Profile → HOD Invitations).
+                      </p>
+                    </div>
+                  )}
 
                   <button
                     id="submit-hod-register-btn"

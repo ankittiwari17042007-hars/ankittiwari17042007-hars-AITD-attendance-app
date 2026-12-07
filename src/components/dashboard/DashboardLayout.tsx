@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, Suspense, lazy } from 'react';
 import { CurrentUser, DashboardTab } from '../../types';
 import {
   getCorrections,
@@ -40,30 +40,30 @@ import {
   Settings,
   FileHeart,
 } from 'lucide-react';
-import { AddProfessorView } from './AddProfessorView';
-import { AddStudentView } from './AddStudentView';
-import { AddClassView } from './AddClassView';
-import { StudentDetailsView } from './StudentDetailsView';
-import { AttendanceView } from './AttendanceView';
-import { DailyPercentageView } from './DailyPercentageView';
-import { MonthlyPercentageView } from './MonthlyPercentageView';
-import { YearlyPercentageView } from './YearlyPercentageView';
-import { ClassWiseAttendanceView } from './ClassWiseAttendanceView';
-import { SectionWiseAttendanceView } from './SectionWiseAttendanceView';
-import { StudentHistoryView } from './StudentHistoryView';
-import { MedicalCertificateModal } from './MedicalCertificateModal';
-import { MyClassesView } from './MyClassesView';
-import { MySubjectsView } from './MySubjectsView';
-import { CorrectionRequestsView } from './CorrectionRequestsView';
-import { MedicalRequestsView } from './MedicalRequestsView';
-import { ProfileView } from './ProfileView';
-import { HodAnalyticsView } from './HodAnalyticsView';
-import { ManageSubjectsView } from './ManageSubjectsView';
-import { AuditHistoryView } from './AuditHistoryView';
-import { ReportsView } from './ReportsView';
-import { AttendanceVisualizationsView } from './AttendanceVisualizationsView';
-import { AssignmentsView } from './AssignmentsView';
-import { SettingsView } from './SettingsView';
+const AddProfessorView = lazy(() => import('./AddProfessorView').then((m) => ({ default: m.AddProfessorView })));
+const AddStudentView = lazy(() => import('./AddStudentView').then((m) => ({ default: m.AddStudentView })));
+const AddClassView = lazy(() => import('./AddClassView').then((m) => ({ default: m.AddClassView })));
+const StudentDetailsView = lazy(() => import('./StudentDetailsView').then((m) => ({ default: m.StudentDetailsView })));
+const AttendanceView = lazy(() => import('./AttendanceView').then((m) => ({ default: m.AttendanceView })));
+const DailyPercentageView = lazy(() => import('./DailyPercentageView').then((m) => ({ default: m.DailyPercentageView })));
+const MonthlyPercentageView = lazy(() => import('./MonthlyPercentageView').then((m) => ({ default: m.MonthlyPercentageView })));
+const YearlyPercentageView = lazy(() => import('./YearlyPercentageView').then((m) => ({ default: m.YearlyPercentageView })));
+const ClassWiseAttendanceView = lazy(() => import('./ClassWiseAttendanceView').then((m) => ({ default: m.ClassWiseAttendanceView })));
+const SectionWiseAttendanceView = lazy(() => import('./SectionWiseAttendanceView').then((m) => ({ default: m.SectionWiseAttendanceView })));
+const StudentHistoryView = lazy(() => import('./StudentHistoryView').then((m) => ({ default: m.StudentHistoryView })));
+const MedicalCertificateModal = lazy(() => import('./MedicalCertificateModal').then((m) => ({ default: m.MedicalCertificateModal })));
+const MyClassesView = lazy(() => import('./MyClassesView').then((m) => ({ default: m.MyClassesView })));
+const MySubjectsView = lazy(() => import('./MySubjectsView').then((m) => ({ default: m.MySubjectsView })));
+const CorrectionRequestsView = lazy(() => import('./CorrectionRequestsView').then((m) => ({ default: m.CorrectionRequestsView })));
+const MedicalRequestsView = lazy(() => import('./MedicalRequestsView').then((m) => ({ default: m.MedicalRequestsView })));
+const ProfileView = lazy(() => import('./ProfileView').then((m) => ({ default: m.ProfileView })));
+const HodAnalyticsView = lazy(() => import('./HodAnalyticsView').then((m) => ({ default: m.HodAnalyticsView })));
+const ManageSubjectsView = lazy(() => import('./ManageSubjectsView').then((m) => ({ default: m.ManageSubjectsView })));
+const AuditHistoryView = lazy(() => import('./AuditHistoryView').then((m) => ({ default: m.AuditHistoryView })));
+const ReportsView = lazy(() => import('./ReportsView').then((m) => ({ default: m.ReportsView })));
+const AttendanceVisualizationsView = lazy(() => import('./AttendanceVisualizationsView').then((m) => ({ default: m.AttendanceVisualizationsView })));
+const AssignmentsView = lazy(() => import('./AssignmentsView').then((m) => ({ default: m.AssignmentsView })));
+const SettingsView = lazy(() => import('./SettingsView').then((m) => ({ default: m.SettingsView })));
 
 interface DashboardLayoutProps {
   currentUser: CurrentUser;
@@ -90,7 +90,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const isHod = currentUser.role === 'hod';
   const isVerifiedTeacher = currentUser.role === 'teacher' && currentUser.status !== 'Inactive';
   const isProfessor = isVerifiedTeacher && isProfessorDesignation(currentUser.designation);
-  const canManageTeachers = isHod || isProfessor;
+  const canManageTeachers = isHod;
   const canManageStudents = isVerifiedTeacher;
 
   const [activeTab, setActiveTab] = useState<DashboardTab>(isHod ? 'hod-analytics' : 'my-classes');
@@ -112,6 +112,18 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     window.addEventListener(DATA_SYNC_EVENT, sync);
     return () => window.removeEventListener(DATA_SYNC_EVENT, sync);
   }, []);
+
+  useEffect(() => {
+    if (!isMobileSidebarOpen && !showNotifications) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsMobileSidebarOpen(false);
+        setShowNotifications(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isMobileSidebarOpen, showNotifications]);
 
   const notifications = useMemo(() => getNotifications(), [tick]);
   const unreadCount = notifications.filter((n) => !n.read).length;
@@ -170,7 +182,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     const teacherItems: MenuItem[] = [
       { id: 'my-classes', label: 'My Classes', icon: Layers },
       { id: 'my-subjects', label: 'My Subjects', icon: BookOpen },
-      ...(isProfessor ? [{ id: 'add-professor' as DashboardTab, label: 'Manage Teachers', icon: UserPlus }] : []),
       { id: 'student-details', label: 'Global Student DB', icon: Users },
       { id: 'add-student', label: 'Create Student Profile', icon: UserCheck },
       { id: 'attendance', label: 'Take Attendance', icon: ClipboardCheck },
@@ -197,7 +208,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       { id: 'profile', label: 'Profile', icon: UserIcon },
     ];
     return teacherItems;
-  }, [isHod, isProfessor, pendingCorrectionsCount, pendingMedicalCount]);
+  }, [isHod, pendingCorrectionsCount, pendingMedicalCount]);
 
   // Strict RBAC guard for active tab
   const effectiveTab: DashboardTab = useMemo(() => {
@@ -214,6 +225,12 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col antialiased overflow-x-hidden">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-xl focus:bg-indigo-600 focus:text-white focus:text-xs focus:font-bold focus:shadow-lg no-print"
+      >
+        Skip to main content
+      </a>
       {/* Top Navbar */}
       <header className="sticky top-0 z-40 bg-slate-900 border-b border-slate-800 shadow-md no-print">
         <div className="px-3 sm:px-6 lg:px-8">
@@ -221,9 +238,11 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             <div className="flex items-center space-x-2 sm:space-x-3 min-w-0 flex-1">
               <button
                 id="toggle-sidebar-button"
+                type="button"
+                aria-expanded={isMobileSidebarOpen}
                 onClick={() => setIsMobileSidebarOpen(!isMobileSidebarOpen)}
                 className="lg:hidden p-1.5 sm:p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 shrink-0"
-                aria-label="Toggle menu"
+                aria-label="Toggle navigation menu"
               >
                 {isMobileSidebarOpen ? <X className="w-5 h-5 sm:w-6 sm:h-6" /> : <Menu className="w-5 h-5 sm:w-6 sm:h-6" />}
               </button>
@@ -385,10 +404,16 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
         {/* Mobile Drawer Sidebar */}
         {isMobileSidebarOpen && (
-          <div className="fixed inset-0 z-50 lg:hidden flex no-print">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={isHod ? 'HOD Navigation Menu' : 'Teacher Navigation Menu'}
+            className="fixed inset-0 z-50 lg:hidden flex no-print"
+          >
             <div
               className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm"
               onClick={() => setIsMobileSidebarOpen(false)}
+              aria-hidden="true"
             />
 
             <div className="relative w-72 max-w-[80vw] bg-slate-900 h-full flex flex-col z-10 border-r border-slate-800 shadow-2xl overflow-y-auto">
@@ -397,8 +422,10 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                   {isHod ? 'HOD Menu' : 'Teacher Menu'}
                 </span>
                 <button
+                  type="button"
+                  aria-label="Close navigation menu"
                   onClick={() => setIsMobileSidebarOpen(false)}
-                  className="p-1 rounded text-slate-400 hover:text-white"
+                  className="p-1 rounded text-slate-400 hover:text-white cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -455,8 +482,16 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         )}
 
         {/* Dynamic View Container */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+        <main id="main-content" tabIndex={-1} className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 focus:outline-none">
           <div className="max-w-6xl mx-auto">
+            <Suspense
+              fallback={
+                <div role="status" aria-live="polite" className="py-16 flex flex-col items-center justify-center gap-3 text-slate-400">
+                  <div className="w-7 h-7 rounded-full border-2 border-indigo-500/30 border-t-indigo-400 animate-spin" aria-hidden="true" />
+                  <p className="text-xs font-medium">Loading view...</p>
+                </div>
+              }
+            >
             {effectiveTab === 'hod-analytics' && isHod && (
               <HodAnalyticsView onNavigateTab={(tab) => setActiveTab(tab)} />
             )}
@@ -534,14 +569,19 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 onAccountDeleted={onLogout}
               />
             )}
+            </Suspense>
           </div>
         </main>
       </div>
 
-      <MedicalCertificateModal
-        isOpen={isMedicalModalOpen}
-        onClose={() => setIsMedicalModalOpen(false)}
-      />
+      {isMedicalModalOpen && (
+        <Suspense fallback={null}>
+          <MedicalCertificateModal
+            isOpen={isMedicalModalOpen}
+            onClose={() => setIsMedicalModalOpen(false)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

@@ -22,6 +22,17 @@ import {
   checkSupabaseConnection,
   runSupabaseWriteProbe,
 } from './src/db/supabaseStore';
+import {
+  createLoginSecurityManager,
+  doesRecordMatchStudent,
+  extractClientIp,
+  findEnrolledStudentForUser,
+  findStudentUserRecord,
+  hashTokenSha256,
+  isNotificationVisibleToUser,
+  validateTeacherAssignmentList,
+  verifySecretTimingSafe,
+} from './src/server/phase1Security';
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -29,10 +40,14 @@ const PORT = Number(process.env.PORT) || 3000;
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '15mb' }));
 
-app.use((_req: Request, res: Response, next: NextFunction) => {
+app.use((req: Request, res: Response, next: NextFunction) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+  if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
   next();
 });
 
@@ -56,6 +71,12 @@ const STORAGE_MODE: StorageMode = supabaseEnvDiag.configured
     ? 'persistent-env-path'
     : 'local-filesystem';
 const IS_SUPABASE_MODE = STORAGE_MODE === 'supabase-postgresql';
+
+const loginSecurity = createLoginSecurityManager({
+  useSupabase: IS_SUPABASE_MODE,
+  dataDir: DATA_DIR,
+  getHashSecret: () => SESSION_SECRET,
+});
 
 function resolveSessionSecret(): string {
   const envSecret = String(process.env.SESSION_SECRET || '').trim();
@@ -584,19 +605,69 @@ function resolveAppBaseUrl(req: Request): string {
   return `http://localhost:${PORT}`;
 }
 
+const EMAIL_FORMAT_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const MAX_IMAGE_DATA_URI_LENGTH = 8 * 1024 * 1024;
+
+function hasExpectedMagicBytes(mime: string, b64Payload: string): boolean {
+  try {
+    // Decode only the header bytes needed for magic-signature inspection
+    const sampleLen = Math.min(b64Payload.length, 32);
+    const alignedLen = sampleLen - (sampleLen % 4);
+    const buf = Buffer.from(b64Payload.slice(0, alignedLen || sampleLen), 'base64');
+    if (buf.length < 4) return false;
+    switch (mime) {
+      case 'image/png':
+        return buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+      case 'image/jpeg':
+      case 'image/jpg':
+        return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+      case 'image/gif': {
+        if (buf.length < 6) return false;
+        const hdr = buf.subarray(0, 6).toString('ascii');
+        return hdr === 'GIF87a' || hdr === 'GIF89a';
+      }
+      case 'image/webp':
+        return (
+          buf.length >= 12 &&
+          buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+          buf.subarray(8, 12).toString('ascii') === 'WEBP'
+        );
+      case 'application/pdf':
+        return buf.length >= 5 && buf.subarray(0, 5).toString('ascii') === '%PDF-';
+      default:
+        return false;
+    }
+  } catch {
+    return false;
+  }
+}
+
 function isValidImageOrDocumentDataUrl(value: string): boolean {
   const trimmed = String(value || '').trim();
   if (!trimmed || trimmed.length > MAX_IMAGE_DATA_URI_LENGTH) return false;
-  if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
-    return true;
-  }
-  if (/^data:application\/pdf;base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
-    return true;
+  const dataMatch = /^data:(image\/(?:png|jpeg|jpg|webp|gif)|application\/pdf);base64,([A-Za-z0-9+/=]+)$/i.exec(
+    trimmed
+  );
+  if (dataMatch) {
+    return hasExpectedMagicBytes(dataMatch[1].toLowerCase(), dataMatch[2]);
   }
   try {
     const parsed = new URL(trimmed);
-    return parsed.protocol === 'https:';
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host === '::1' ||
+      host === '[::1]' ||
+      /^127\./.test(host) ||
+      /^10\./.test(host) ||
+      /^192\.168\./.test(host) ||
+      /^169\.254\./.test(host) ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
+    ) {
+      return false;
+    }
+    return true;
   } catch {
     return false;
   }
@@ -1036,18 +1107,41 @@ function isTeacherAuthorizedForClass(user: AuthUserRecord, className: string, se
   if (assigned.length === 0) return false;
   const targetExact = normalizeClassKey(className, section);
   const targetClassOnly = normalizeClassKey(className);
+  const hasTargetSection = Boolean((section || '').trim());
   return assigned.some((entry) => {
     const norm = entry.trim().toLowerCase();
-    if (norm === '*') return true;
-    if (norm === targetExact || norm === targetClassOnly) return true;
-    // Also support formats like "CSE - A", "CSE - Sec A", "CSE (Section A)", or "CSE-A"
+    // Wildcards are explicitly disallowed for non-HOD roles
+    if (!norm || norm === '*' || norm === '**' || norm === 'all' || norm.includes('*')) return false;
+    if (norm === targetExact) return true;
+    // Allow class-only assignment ONLY when the entry itself specifies no section
+    if (!norm.includes('::') && !/[-–|()]/.test(norm) && norm === targetClassOnly) return true;
+    // Support formats like "CSE - A", "CSE - Sec A", "CSE (Section A)", or "CSE-A"
     const cleaned = norm
       .replace(/\s*[-–|()]\s*/g, '::')
       .replace(/::+/g, '::')
       .replace(/\b(?:sec(?:tion)?\.?\s+)/gi, '')
       .replace(/::\s+/g, '::')
       .replace(/^::|::$/g, '');
-    return cleaned === targetExact || cleaned === targetClassOnly;
+    if (cleaned === targetExact) return true;
+    if (!cleaned.includes('::') && (!hasTargetSection || cleaned === targetClassOnly)) return true;
+    return false;
+  });
+}
+
+function getAuthorizedMedicalCertificates(db: DatabaseSchema, user: AuthUserRecord): any[] {
+  const all = db.medicalCertificates || [];
+  if (user.role === 'hod') return all;
+  if (user.role !== 'teacher') return [];
+  const studentById = new Map<string, any>();
+  for (const s of db.students || []) {
+    if (s?.id) studentById.set(String(s.id), s);
+  }
+  return all.filter((m: any) => {
+    const linked = m?.studentId ? studentById.get(String(m.studentId)) : undefined;
+    const cls = linked?.className || m?.className || '';
+    const sec = linked?.section || m?.section || '';
+    if (!cls) return false;
+    return isTeacherAuthorizedForClass(user, cls, sec);
   });
 }
 
@@ -1057,7 +1151,9 @@ function isTeacherAuthorizedForSubject(user: AuthUserRecord, subjectName?: strin
   const normTarget = String(subjectName || '').trim().toLowerCase();
   if (!normTarget) return true;
 
-  const assigned = (user.assignedSubjects || []).map((s) => s.trim().toLowerCase()).filter(Boolean);
+  const assigned = (user.assignedSubjects || [])
+    .map((s) => s.trim().toLowerCase())
+    .filter((s) => Boolean(s) && s !== '*' && s !== '**' && s !== 'all' && !s.includes('*'));
   const assignmentSubjects = db
     ? (db.assignments || [])
         .filter(
@@ -1066,12 +1162,11 @@ function isTeacherAuthorizedForSubject(user: AuthUserRecord, subjectName?: strin
             (a.teacherEmail && a.teacherEmail.toLowerCase() === user.email.toLowerCase())
         )
         .map((a: any) => String(a.subject || '').trim().toLowerCase())
-        .filter(Boolean)
+        .filter((s) => Boolean(s) && s !== '*' && s !== '**' && !s.includes('*'))
     : [];
 
   const combined = Array.from(new Set([...assigned, ...assignmentSubjects]));
   if (combined.length === 0) return true; // fallback only when teacher has zero subject restrictions configured
-  if (combined.includes('*')) return true;
   return combined.includes(normTarget);
 }
 
@@ -1087,12 +1182,13 @@ function syncStudentLowAttendanceNotifications(
     if (idSet && !idSet.has(student.id)) return;
     if (student.status === 'Inactive') return;
 
-    const studentUser = (db.users || []).find(
-      (u) =>
-        u.role === 'student' &&
-        (u.profileRefId === student.id ||
-          (student.collegeId && u.collegeId && u.collegeId.toLowerCase() === String(student.collegeId).toLowerCase()))
-    );
+    const studentUser = findStudentUserRecord(db, {
+      studentId: student.id,
+      collegeId: student.collegeId,
+      rollNumber: student.rollNumber,
+      className: student.className,
+      section: student.section,
+    });
     if (!studentUser) return;
 
     const currentSemester = normalizeSemesterLabel(student.semester || studentUser.semester || 'Semester 1');
@@ -1105,18 +1201,13 @@ function syncStudentLowAttendanceNotifications(
         session.className?.trim().toLowerCase() === student.className?.trim().toLowerCase() &&
         (!session.section || session.section.trim().toLowerCase() === student.section?.trim().toLowerCase());
       if (!matchClass) return;
-
       const sessSemester = normalizeSemesterLabel(session.semester || currentSemester, currentSemester);
       if (sessSemester !== currentSemester) return;
 
-      const entry = (session.records || []).find(
-        (r: any) =>
-          r.studentId === student.id ||
-          (student.collegeId && r.collegeId === student.collegeId) ||
-          r.rollNumber?.trim().toLowerCase() === student.rollNumber?.trim().toLowerCase()
+      const entry = (session.records || []).find((r: any) =>
+        doesRecordMatchStudent(r, student, { className: session.className, section: session.section })
       );
       if (!entry) return;
-
       totalClasses++;
       if (entry.status === 'Present') rawPresent++;
       const subj = (session.subject || 'General Lecture').trim();
@@ -1128,12 +1219,7 @@ function syncStudentLowAttendanceNotifications(
 
     const medicalGapDays = (db.medicalCertificates || [])
       .filter((m: any) => {
-        const matchesStudent =
-          m.studentId === student.id ||
-          (student.collegeId && m.collegeId === student.collegeId) ||
-          (m.rollNumber?.trim().toLowerCase() === student.rollNumber?.trim().toLowerCase() &&
-            m.className?.trim().toLowerCase() === student.className?.trim().toLowerCase());
-        if (!matchesStudent || !isApprovedMedicalRecord(m)) return false;
+        if (!doesRecordMatchStudent(m, student) || !isApprovedMedicalRecord(m)) return false;
         return normalizeSemesterLabel(m.semester || currentSemester, currentSemester) === currentSemester;
       })
       .reduce((sum: number, c: any) => sum + Math.min(5, Math.max(1, Number(c.gapDays) || 0)), 0);
@@ -1172,7 +1258,6 @@ function syncStudentLowAttendanceNotifications(
         db.notifications.unshift({
           id: notifId,
           recipientUserId: studentUser.id,
-          recipientRole: 'student',
           title: notifTitle,
           message: notifMessage,
           type: 'warning',
@@ -1243,10 +1328,12 @@ function pushNotification(
   }
 ) {
   db.notifications = db.notifications || [];
+  const cleanRecipientUserId = notif.recipientUserId ? String(notif.recipientUserId).trim() : undefined;
   db.notifications.unshift({
     id: 'notif_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7),
-    recipientUserId: notif.recipientUserId,
-    recipientRole: notif.recipientRole,
+    recipientUserId: cleanRecipientUserId,
+    // Defense-in-depth: direct user notifications must NEVER also set recipientRole
+    recipientRole: cleanRecipientUserId ? undefined : notif.recipientRole,
     title: notif.title,
     message: notif.message,
     type: notif.type,
@@ -1351,6 +1438,7 @@ async function requireAuth(req: AuthenticatedRequest, res: Response, next: NextF
     const usingCookieOnly = !(authHeader && authHeader.startsWith('Bearer '));
     if (usingCookieOnly && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
       const origin = req.headers.origin;
+      const referer = req.headers.referer;
       const host = ((req.headers['x-forwarded-host'] as string) || req.headers.host || '').split(',')[0].trim();
       if (origin && host) {
         try {
@@ -1360,6 +1448,15 @@ async function requireAuth(req: AuthenticatedRequest, res: Response, next: NextF
           }
         } catch {
           return res.status(403).json({ success: false, error: 'Invalid request origin.' });
+        }
+      } else if (referer && host) {
+        try {
+          const refererHost = new URL(referer).host;
+          if (refererHost !== host) {
+            return res.status(403).json({ success: false, error: 'Cross-site request blocked.' });
+          }
+        } catch {
+          return res.status(403).json({ success: false, error: 'Invalid request referer.' });
         }
       }
     }
@@ -1394,13 +1491,6 @@ function requireRole(...roles: UserRole[]) {
   };
 }
 
-function isProfessorDesignation(designation?: string): boolean {
-  const d = String(designation || '').trim().toLowerCase();
-  if (!d) return false;
-  if (/\b(?:assistant|asst\.?)\s+professor\b/.test(d)) return false;
-  return /\bprofessor\b/.test(d);
-}
-
 function getLinkedActiveProfessorRecord(db: DatabaseSchema, user?: AuthUserRecord) {
   if (!user || user.role !== 'teacher') return null;
   if (user.status === 'Inactive') return null;
@@ -1417,14 +1507,6 @@ function isVerifiedTeacher(db: DatabaseSchema, user?: AuthUserRecord): boolean {
   return Boolean(getLinkedActiveProfessorRecord(db, user));
 }
 
-function isHodOrProfessor(db: DatabaseSchema, user?: AuthUserRecord): boolean {
-  if (!user) return false;
-  if (user.role === 'hod') return true;
-  const prof = getLinkedActiveProfessorRecord(db, user);
-  if (!prof) return false;
-  return isProfessorDesignation(prof.designation || user.designation);
-}
-
 function requireVerifiedTeacher(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   if (!req.authUser || !req.authDb || !isVerifiedTeacher(req.authDb, req.authUser)) {
     return res.status(403).json({
@@ -1435,35 +1517,43 @@ function requireVerifiedTeacher(req: AuthenticatedRequest, res: Response, next: 
   next();
 }
 
-function requireHodOrProfessor(req: AuthenticatedRequest, res: Response, next: NextFunction) {
-  if (!req.authUser || !req.authDb || !isHodOrProfessor(req.authDb, req.authUser)) {
-    return res.status(403).json({
-      success: false,
-      error: 'Unauthorized access. Only Professors or HODs can create and manage Teacher accounts.',
-    });
-  }
-  next();
+function countActiveHods(db: DatabaseSchema): number {
+  const dbCount = (db.users || []).filter((u) => u.role === 'hod' && u.status !== 'Inactive').length;
+  const hasEnvHod = Boolean(
+    String(process.env.HOD_DEFAULT_EMAIL || '').trim() &&
+      String(process.env.HOD_DEFAULT_PASSWORD || '').trim()
+  );
+  return dbCount + (hasEnvHod ? 1 : 0);
 }
 
 function isHodConfigured(db: DatabaseSchema): boolean {
-  const hasDbHod = db.users.some((u) => u.role === 'hod');
-  const hasEnvHod = Boolean(process.env.HOD_DEFAULT_EMAIL && process.env.HOD_DEFAULT_PASSWORD);
-  return hasDbHod || hasEnvHod;
+  return countActiveHods(db) > 0;
+}
+
+function getConfiguredHodBootstrapSecret(): string {
+  return String(process.env.HOD_BOOTSTRAP_SECRET || '').trim();
 }
 
 // ---------------- PUBLIC API ROUTES ----------------
 
-app.get('/api/health', async (_req: Request, res: Response) => {
+app.get('/api/health', async (req: Request, res: Response) => {
   const smtp = getSmtpConfig();
   if (IS_SUPABASE_MODE) {
-    const supaHealth = await checkSupabaseConnection();
+    const forceFullCheck = req.query?.fresh === '1' || req.query?.fresh === 'true';
+    const supaHealth = await checkSupabaseConnection({ forceFullCheck });
     const ok = supaHealth.connected && supaHealth.schemaReady;
     return res.status(ok ? 200 : 500).json({
       status: ok ? 'ok' : 'degraded',
       storageMode: STORAGE_MODE,
+      persistentStorage: ok,
+      ephemeralStorage: false,
       supabaseConfigured: true,
       supabaseConnected: supaHealth.connected,
       schemaReady: supaHealth.schemaReady,
+      tablesChecked: supaHealth.tablesChecked,
+      missingTables: supaHealth.missingTables ?? [],
+      missingMigrations: supaHealth.missingMigrations ?? [],
+      ...(supaHealth.urlWarning ? { urlWarning: supaHealth.urlWarning } : {}),
       latencyMs: supaHealth.latencyMs,
       dbWritable: ok,
       dbError: supaHealth.error || lastDbWriteError || undefined,
@@ -1473,12 +1563,29 @@ app.get('/api/health', async (_req: Request, res: Response) => {
     });
   }
   const dbCheck = checkDbWritable();
-  res.status(dbCheck.writable ? 200 : 500).json({
-    status: dbCheck.writable ? 'ok' : 'degraded',
+  const isEphemeralFallback = STORAGE_MODE === 'local-filesystem';
+  const isProductionRuntime = Boolean(process.env.K_SERVICE || process.env.NODE_ENV === 'production');
+  const httpStatus = !dbCheck.writable
+    ? 500
+    : isEphemeralFallback && isProductionRuntime
+      ? 503
+      : 200;
+  res.status(httpStatus).json({
+    status: !dbCheck.writable || isEphemeralFallback ? 'degraded' : 'ok',
     storageMode: STORAGE_MODE,
+    persistentStorage: false,
+    ephemeralStorage: isEphemeralFallback,
     supabaseConfigured: false,
+    supabaseConnected: false,
+    schemaReady: false,
     missingEnvVars: supabaseEnvDiag.missingEnvVars,
     dbWritable: dbCheck.writable,
+    ...(isEphemeralFallback
+      ? {
+          persistenceWarning:
+            'Running in ephemeral local-filesystem fallback mode. Data is NOT guaranteed to persist across container restarts or redeployments. Configure SUPABASE_URL (https://PROJECT_REF.supabase.co) and SUPABASE_SERVICE_ROLE_KEY for durable PostgreSQL persistence.',
+        }
+      : {}),
     dbError: dbCheck.error || lastDbWriteError || undefined,
     lastWriteAt: lastDbWriteAt,
     smtpConfigured: smtp.configured,
@@ -1517,67 +1624,26 @@ app.get('/api/public/classes', async (_req: Request, res: Response) => {
 app.get('/api/auth/hod/status', async (_req: Request, res: Response) => {
   try {
     const { db } = await loadDbWithSnapshot();
-    res.json({ success: true, hodConfigured: isHodConfigured(db) });
+    const configured = isHodConfigured(db);
+    res.json({
+      success: true,
+      hodConfigured: configured,
+      bootstrapSecretConfigured: Boolean(getConfiguredHodBootstrapSecret()),
+      registrationMode: configured ? 'invite_or_hod' : 'bootstrap',
+    });
   } catch (err) {
     console.error('Error checking HOD status:', err);
     res.status(500).json({ success: false, error: 'Database connection error checking HOD status.' });
   }
 });
 
-// First-run HOD account setup (locks permanently once an HOD exists)
-app.post('/api/auth/hod/setup', async (req: Request, res: Response) => {
-  try {
-    const { db, snapshot } = await loadDbWithSnapshot();
-    if (isHodConfigured(db)) {
-      return res.status(403).json({
-        success: false,
-        error: 'HOD account is already configured. Please log in with your HOD credentials.',
-      });
-    }
-
-    const name = String(req.body?.name || '').trim();
-    const email = String(req.body?.email || '').trim().toLowerCase();
-    const password = String(req.body?.password || '');
-    const department = String(req.body?.department || 'Computer Science & Engineering').trim();
-
-    if (!name || !email || !email.includes('@')) {
-      return res.status(400).json({ success: false, error: 'Valid name and official college email are required.' });
-    }
-    if (password.length < 6) {
-      return res.status(400).json({ success: false, error: 'Password must be at least 6 characters long.' });
-    }
-    if (db.users.some((u) => u.email && u.email.toLowerCase() === email)) {
-      return res.status(400).json({ success: false, error: 'This email is already registered.' });
-    }
-
-    const hodUser: AuthUserRecord = {
-      id: 'usr_hod_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6),
-      userId: email,
-      email,
-      name,
-      role: 'hod',
-      passwordHash: hashPassword(password),
-      department,
-      designation: 'Head of Department (HOD)',
-      createdAt: Date.now(),
-    };
-
-    db.users.push(hodUser);
-    if (!(await saveDbWithSnapshot(db, 'POST /api/auth/hod/setup', snapshot))) {
-      return res.status(500).json({
-        success: false,
-        error: `Failed to persist HOD account to database. ${lastDbWriteError || 'Please verify database configuration.'}`,
-      });
-    }
-
-    const token = createSessionToken({ uid: hodUser.id, role: hodUser.role, email: hodUser.email });
-    setSessionCookie(req, res, token);
-
-    res.json({ success: true, user: sanitizeUser(hodUser), token });
-  } catch (err) {
-    console.error('HOD setup error:', err);
-    res.status(500).json({ success: false, error: 'Failed to create HOD account.' });
-  }
+// Legacy unauthenticated setup route retired in Phase 1 security hardening
+app.post('/api/auth/hod/setup', (_req: Request, res: Response) => {
+  return res.status(410).json({
+    success: false,
+    error:
+      'This legacy setup endpoint has been retired. Use /api/auth/hod/register with the server-configured setup secret (initial bootstrap) or a verified HOD invitation code.',
+  });
 });
 
 function validateMobileNumberInput(raw: unknown): { valid: boolean; value: string } {
@@ -1600,9 +1666,60 @@ function validateEmployeeIdInput(raw: unknown): { valid: boolean; value: string 
   return { valid: true, value: cleaned };
 }
 
-// HOD Registration (creates HOD account in database; forces role='hod' strictly server-side)
+async function resolveOptionalAuthenticatedHod(
+  req: Request,
+  db: DatabaseSchema
+): Promise<AuthUserRecord | null> {
+  const token = extractToken(req);
+  if (!token) return null;
+  const payload = verifySessionToken(token);
+  if (!payload || payload.role !== 'hod') return null;
+  if (IS_SUPABASE_MODE && (await isTokenRevokedInSupabase(hashSessionToken(token)))) {
+    return null;
+  }
+  if (
+    payload.uid === 'usr_hod_env' &&
+    process.env.HOD_DEFAULT_EMAIL &&
+    process.env.HOD_DEFAULT_PASSWORD
+  ) {
+    return {
+      id: 'usr_hod_env',
+      userId: process.env.HOD_DEFAULT_EMAIL.toLowerCase(),
+      email: process.env.HOD_DEFAULT_EMAIL.toLowerCase(),
+      name: process.env.HOD_DEFAULT_NAME || 'Head of Department (HOD)',
+      role: 'hod',
+      passwordHash: '',
+      designation: 'Head of Department (HOD)',
+      department: 'AITD Kanpur',
+      status: 'Active',
+      createdAt: 0,
+    };
+  }
+  const found = (db.users || []).find(
+    (u) => u.id === payload.uid && u.role === 'hod' && u.status !== 'Inactive'
+  );
+  if (!found) return null;
+  if (found.tokenValidAfter && payload.iat < found.tokenValidAfter) return null;
+  return found;
+}
+
+// Controlled HOD Registration:
+// - Initial bootstrap (0 active HODs): requires server-configured HOD_BOOTSTRAP_SECRET
+// - Post-bootstrap (1+ active HOD): requires authenticated active HOD OR verified one-time invitation code
+// - Always assigns role='hod' strictly server-side; preserves all existing HOD accounts
 app.post('/api/auth/hod/register', async (req: Request, res: Response) => {
   try {
+    const clientIp = extractClientIp(req);
+    const rateCheck = await loginSecurity.checkAndConsumeAuthActionRateLimit('hod_register', clientIp, 15, 15 * 60 * 1000);
+    if (!rateCheck.allowed) {
+      res.setHeader('Retry-After', String(rateCheck.retryAfterSeconds));
+      return res.status(429).json({
+        success: false,
+        retryAfterSeconds: rateCheck.retryAfterSeconds,
+        error: rateCheck.message || 'Too many registration attempts. Please try again later.',
+      });
+    }
+
     const body = req.body || {};
     const forbiddenPrivilegeFields = [
       'role',
@@ -1622,8 +1739,57 @@ app.post('/api/auth/hod/register', async (req: Request, res: Response) => {
       });
     }
 
+    const { db, snapshot } = await loadDbWithSnapshot();
+    const activeHodExists = isHodConfigured(db);
+    const setupSecretInput = String(body.setupSecret || '').trim();
+    const inviteCodeInput = String(body.inviteCode || '').trim();
+    const emailPreview = String(body.email || '').trim().toLowerCase();
+
+    let authorizationMethod: 'bootstrap' | 'hod_session' | 'invitation' = 'bootstrap';
+    let authorizingHod: AuthUserRecord | null = null;
+    let verifiedInviteId: string | null = null;
+
+    if (!activeHodExists) {
+      const expectedBootstrap = getConfiguredHodBootstrapSecret();
+      if (!expectedBootstrap) {
+        return res.status(503).json({
+          success: false,
+          error:
+            'Initial HOD registration is locked until HOD_BOOTSTRAP_SECRET is configured in the server environment secrets.',
+        });
+      }
+      if (!setupSecretInput || !verifySecretTimingSafe(setupSecretInput, expectedBootstrap)) {
+        return res.status(403).json({
+          success: false,
+          error: 'Invalid or missing HOD bootstrap setup secret. Public unrestricted HOD registration is disabled.',
+        });
+      }
+      authorizationMethod = 'bootstrap';
+    } else {
+      authorizingHod = await resolveOptionalAuthenticatedHod(req, db);
+      if (authorizingHod) {
+        authorizationMethod = 'hod_session';
+      } else if (inviteCodeInput) {
+        const inviteCheck = await loginSecurity.verifyHodInvitation(inviteCodeInput, emailPreview);
+        if (!inviteCheck.valid || !inviteCheck.invite) {
+          return res.status(403).json({
+            success: false,
+            error: inviteCheck.error || 'Invalid or expired HOD invitation code.',
+          });
+        }
+        authorizationMethod = 'invitation';
+        verifiedInviteId = inviteCheck.invite.id;
+      } else {
+        return res.status(403).json({
+          success: false,
+          error:
+            'Public HOD registration is disabled. Provide a valid one-time HOD invitation code or sign in as an existing active HOD.',
+        });
+      }
+    }
+
     const name = String(body.name || '').trim();
-    const email = String(body.email || '').trim().toLowerCase();
+    const email = emailPreview;
     const department = String(body.department || '').trim();
     const password = String(body.password || '');
     const confirmPassword = String(body.confirmPassword || '');
@@ -1663,8 +1829,6 @@ app.post('/api/auth/hod/register', async (req: Request, res: Response) => {
         error: 'Password and Confirm Password do not match.',
       });
     }
-
-    const { db, snapshot } = await loadDbWithSnapshot();
 
     const envHodEmail = String(process.env.HOD_DEFAULT_EMAIL || '').trim().toLowerCase();
     const duplicateEmail =
@@ -1717,14 +1881,29 @@ app.post('/api/auth/hod/register', async (req: Request, res: Response) => {
       createdAt: now,
     };
 
+    if (verifiedInviteId) {
+      const consumed = await loginSecurity.consumeHodInvitation(verifiedInviteId, hodUser.id);
+      if (!consumed) {
+        return res.status(409).json({
+          success: false,
+          error: 'This HOD invitation code has already been used or revoked.',
+        });
+      }
+    }
+
     db.users.push(hodUser);
-    appendAuditLog(db, hodUser, {
-      action: 'HOD Profile Registered',
+    appendAuditLog(db, authorizingHod || hodUser, {
+      action:
+        authorizationMethod === 'bootstrap'
+          ? 'Initial HOD Bootstrapped'
+          : authorizationMethod === 'hod_session'
+          ? 'HOD Registered by Existing HOD'
+          : 'HOD Registered via Invitation',
       entityType: 'teacher',
       entityId: hodUser.id,
       targetLabel: `${hodUser.name} (${hodUser.employeeId})`,
       previousValue: 'Unregistered',
-      newValue: `${hodUser.email} · ${hodUser.department}`,
+      newValue: `${hodUser.email} · ${hodUser.department} (${authorizationMethod})`,
     });
 
     if (!(await saveDbWithSnapshot(db, 'POST /api/auth/hod/register', snapshot))) {
@@ -1747,14 +1926,14 @@ app.post('/api/auth/hod/register', async (req: Request, res: Response) => {
       return res.status(503).json({
         success: false,
         error:
-          'Database permission denied (42501): verify SUPABASE_SERVICE_ROLE_KEY is your server-only Service Role / Secret key (not the Publishable/Anon key) and run supabase/migrations/001_initial_schema.sql & 002_hod_registration_fields.sql.',
+          'Database permission denied (42501): verify SUPABASE_SERVICE_ROLE_KEY is your server-only Service Role / Secret key (not the Publishable/Anon key) and run supabase/migrations/001, 002, and 003.',
       });
     }
     if (code === '42P01' || /relation .* does not exist/i.test(msg)) {
       return res.status(503).json({
         success: false,
         error:
-          'Database tables are not initialized. Please run supabase/migrations/001_initial_schema.sql and 002_hod_registration_fields.sql in Supabase SQL Editor.',
+          'Database tables are not initialized. Please run supabase/migrations/001, 002, and 003 in Supabase SQL Editor.',
       });
     }
     if (code === 'PGRST204' || code === '42703' || /mobile_number|employee_id/i.test(msg)) {
@@ -1765,6 +1944,137 @@ app.post('/api/auth/hod/register', async (req: Request, res: Response) => {
       });
     }
     res.status(500).json({ success: false, error: 'Failed to register HOD profile.' });
+  }
+});
+
+// One-time HOD Registration Invitations (Authenticated Active HOD only)
+app.get('/api/hod/invitations', requireAuth, requireRole('hod'), async (_req: AuthenticatedRequest, res: Response) => {
+  try {
+    const invitations = await loginSecurity.listHodInvitations();
+    res.json({ success: true, invitations });
+  } catch (err) {
+    console.error('Error listing HOD invitations:', err);
+    res.status(500).json({ success: false, error: 'Failed to list HOD invitations.' });
+  }
+});
+
+app.post('/api/hod/invitations', requireAuth, requireRole('hod'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.authUser!;
+    const db = req.authDb!;
+    const invitedEmail = req.body?.invitedEmail ? String(req.body.invitedEmail).trim().toLowerCase() : undefined;
+    const department = req.body?.department ? String(req.body.department).trim() : undefined;
+    const ttlHours = Math.min(168, Math.max(1, Number(req.body?.ttlHours) || 24));
+
+    if (invitedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(invitedEmail)) {
+      return res.status(400).json({ success: false, error: 'Please enter a valid email address for the invitation.' });
+    }
+
+    const created = await loginSecurity.createHodInvitation({
+      invitedEmail,
+      department,
+      createdByUserId: actor.id,
+      createdByName: actor.name,
+      ttlHours,
+    });
+
+    if (!created.ok || !created.rawCode || !created.invite) {
+      return res.status(500).json({ success: false, error: created.error || 'Could not create HOD invitation.' });
+    }
+
+    appendAuditLog(db, actor, {
+      action: 'HOD Invitation Created',
+      entityType: 'teacher',
+      entityId: created.invite.id,
+      targetLabel: invitedEmail || 'Any Authorized HOD Email',
+      previousValue: 'None',
+      newValue: `Expires in ${ttlHours}h${department ? ` · ${department}` : ''}`,
+    });
+    await saveDbWithSnapshot(db, 'POST /api/hod/invitations', req.authDbSnapshot);
+
+    res.status(201).json({
+      success: true,
+      inviteCode: created.rawCode, // Returned once only; never persisted in plaintext
+      invitation: {
+        id: created.invite.id,
+        invitedEmail: created.invite.invitedEmail ?? null,
+        department: created.invite.department ?? null,
+        createdByName: created.invite.createdByName ?? null,
+        expiresAt: created.invite.expiresAt,
+        createdAt: created.invite.createdAt,
+        status: 'active',
+      },
+    });
+  } catch (err) {
+    console.error('Error creating HOD invitation:', err);
+    res.status(500).json({ success: false, error: 'Failed to create HOD invitation.' });
+  }
+});
+
+app.delete('/api/hod/invitations/:id', requireAuth, requireRole('hod'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.authUser!;
+    const db = req.authDb!;
+    const { id } = req.params;
+    const revoked = await loginSecurity.revokeHodInvitation(id);
+    if (!revoked) {
+      return res.status(404).json({ success: false, error: 'Active HOD invitation not found.' });
+    }
+    appendAuditLog(db, actor, {
+      action: 'HOD Invitation Revoked',
+      entityType: 'teacher',
+      entityId: id,
+      targetLabel: id,
+      previousValue: 'active',
+      newValue: 'revoked',
+    });
+    await saveDbWithSnapshot(db, 'DELETE /api/hod/invitations/:id', req.authDbSnapshot);
+    res.json({ success: true });
+  } catch (err) {
+    console.error('Error revoking HOD invitation:', err);
+    res.status(500).json({ success: false, error: 'Failed to revoke HOD invitation.' });
+  }
+});
+
+// Administrative login-lockout release (Authenticated HOD only — protects users targeted by external spraying)
+app.post('/api/hod/unlock-login', requireAuth, requireRole('hod'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = req.authUser!;
+    const db = req.authDb!;
+    const targetRole = req.body?.role as UserRole;
+    const targetIdentifier = String(req.body?.identifier || '').trim().toLowerCase();
+    if (!['student', 'teacher', 'hod'].includes(targetRole) || !targetIdentifier) {
+      return res.status(400).json({ success: false, error: 'Valid role and identifier are required.' });
+    }
+    const keysToUnlock = new Set<string>([targetIdentifier]);
+    const matchedUser = (db.users || []).find((u) => {
+      if (u.role !== targetRole) return false;
+      return [u.id, `uid:${u.id}`, u.email, u.collegeId, u.teacherId, u.employeeId, u.rollNumber]
+        .filter(Boolean)
+        .some((v) => String(v).trim().toLowerCase() === targetIdentifier);
+    });
+    if (matchedUser) {
+      keysToUnlock.add(`uid:${matchedUser.id}`);
+      for (const alias of [matchedUser.email, matchedUser.collegeId, matchedUser.teacherId, matchedUser.employeeId, matchedUser.rollNumber]) {
+        if (alias) keysToUnlock.add(String(alias).trim().toLowerCase());
+      }
+    }
+    for (const key of keysToUnlock) {
+      await loginSecurity.unlockAccountByAdmin(targetRole, key);
+    }
+    appendAuditLog(db, actor, {
+      action: 'Login Lockout Cleared by HOD',
+      entityType: 'teacher',
+      entityId: `${targetRole}:${targetIdentifier}`,
+      targetLabel: `${targetRole.toUpperCase()} (${targetIdentifier})`,
+      previousValue: 'Locked',
+      newValue: 'Unlocked',
+    });
+    await saveDbWithSnapshot(db, 'POST /api/hod/unlock-login', req.authDbSnapshot);
+    res.json({ success: true, message: 'Login lockout cleared for the specified account.' });
+  } catch (err) {
+    console.error('Error clearing lockout:', err);
+    res.status(500).json({ success: false, error: 'Failed to clear login lockout.' });
   }
 });
 
@@ -1811,6 +2121,8 @@ function findUserByIdentifier(db: DatabaseSchema, role: UserRole | undefined, ra
 }
 
 // Login for Student (College ID + Password), Teacher (College Email/Faculty ID + Password), and HOD
+// Protected by persistent multi-instance progressive failed-login lockout (3->1m, 6->10m, 9->1h, 12+->24h)
+// and per-IP anti-spraying rate limiting.
 app.post('/api/auth/login', async (req: Request, res: Response) => {
   try {
     const role = req.body?.role as UserRole;
@@ -1833,6 +2145,53 @@ app.post('/api/auth/login', async (req: Request, res: Response) => {
       });
     }
 
+    const clientIp = extractClientIp(req);
+    const preCheck = await loginSecurity.checkLoginAllowed(role, identifier, clientIp);
+    if (!preCheck.allowed) {
+      res.setHeader('Retry-After', String(preCheck.retryAfterSeconds));
+      return res.status(429).json({
+        success: false,
+        locked: true,
+        reason: preCheck.reason,
+        retryAfterSeconds: preCheck.retryAfterSeconds,
+        lockedUntil: preCheck.lockedUntil,
+        failedAttempts: preCheck.failedAttempts,
+        error:
+          preCheck.message ||
+          'Too many failed login attempts. Your account is temporarily locked.',
+      });
+    }
+
+    const genericInvalidMsg =
+      role === 'student'
+        ? 'Invalid College ID or password. Please verify your credentials or contact a verified Teacher.'
+        : role === 'teacher'
+          ? 'Invalid faculty credentials or password. Contact your HOD if your account is not yet configured.'
+          : 'Invalid HOD credentials or password.';
+
+    const respondFailedAttempt = async (canonicalKey?: string) => {
+      const targetKey = (canonicalKey || identifier).trim().toLowerCase();
+      const failure = await loginSecurity.recordFailedLogin(role, targetKey, clientIp);
+      if (failure.locked) {
+        res.setHeader('Retry-After', String(failure.retryAfterSeconds));
+        return res.status(429).json({
+          success: false,
+          locked: true,
+          reason: failure.reason,
+          retryAfterSeconds: failure.retryAfterSeconds,
+          lockedUntil: failure.lockedUntil,
+          failedAttempts: failure.failedAttempts,
+          lockoutTier: failure.lockoutTier,
+          error: failure.message || 'Too many failed login attempts. Account temporarily locked.',
+        });
+      }
+      return res.status(401).json({
+        success: false,
+        remainingAttempts: failure.remainingAttemptsBeforeNextLock,
+        error: genericInvalidMsg,
+      });
+    };
+
     const { db } = await loadDbWithSnapshot();
 
     // Check env-configured HOD if present
@@ -1843,9 +2202,8 @@ app.post('/api/auth/login', async (req: Request, res: Response) => {
       identifier === process.env.HOD_DEFAULT_EMAIL.toLowerCase()
     ) {
       const expected = process.env.HOD_DEFAULT_PASSWORD;
-      const a = Buffer.from(password);
-      const b = Buffer.from(expected);
-      if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
+      if (verifySecretTimingSafe(password, expected)) {
+        await loginSecurity.resetLoginFailures(role, identifier, clientIp);
         const envHod: AuthUserRecord = {
           id: 'usr_hod_env',
           userId: identifier,
@@ -1861,7 +2219,7 @@ app.post('/api/auth/login', async (req: Request, res: Response) => {
         setSessionCookie(req, res, token);
         return res.json({ success: true, user: sanitizeUser(envHod), token });
       }
-      return res.status(401).json({ success: false, error: 'Incorrect password. Please try again.' });
+      return respondFailedAttempt(identifier);
     }
 
     // Student Login: Prefer College ID match (YY-BR-ROLL)
@@ -1883,10 +2241,7 @@ app.post('/api/auth/login', async (req: Request, res: Response) => {
         );
       }
       if (!matchedRoleUser) {
-        return res.status(401).json({
-          success: false,
-          error: 'Invalid College ID or password. Please verify your credentials or contact a verified Teacher.',
-        });
+        return respondFailedAttempt(identifier);
       }
     } else {
       const allMatches = findUserByIdentifier(db, undefined, rawIdentifier);
@@ -1900,14 +2255,26 @@ app.post('/api/auth/login', async (req: Request, res: Response) => {
             error: `This credential belongs to the ${actualRole} portal. Please switch to the ${actualRole} tab.`,
           });
         }
-        return res.status(401).json({
-          success: false,
-          error:
-            role === 'teacher'
-              ? 'Invalid faculty credentials or password. Contact a Professor or your HOD if your account is not yet configured.'
-              : 'Invalid HOD credentials or password.',
-        });
+        return respondFailedAttempt(identifier);
       }
+    }
+
+    // Canonical account key ensures switching between email and employeeId/collegeId cannot bypass lockout
+    const canonicalAccountKey = `uid:${matchedRoleUser.id}`;
+    const canonicalCheck = await loginSecurity.checkLoginAllowed(role, canonicalAccountKey, clientIp);
+    if (!canonicalCheck.allowed) {
+      res.setHeader('Retry-After', String(canonicalCheck.retryAfterSeconds));
+      return res.status(429).json({
+        success: false,
+        locked: true,
+        reason: canonicalCheck.reason,
+        retryAfterSeconds: canonicalCheck.retryAfterSeconds,
+        lockedUntil: canonicalCheck.lockedUntil,
+        failedAttempts: canonicalCheck.failedAttempts,
+        error:
+          canonicalCheck.message ||
+          'Too many failed login attempts. Your account is temporarily locked.',
+      });
     }
 
     // Reject inactive teachers and inactive students
@@ -1930,16 +2297,23 @@ app.post('/api/auth/login', async (req: Request, res: Response) => {
     }
 
     if (!verifyPassword(password, matchedRoleUser.passwordHash)) {
-      return res.status(401).json({
-        success: false,
-        error:
-          role === 'student'
-            ? 'Invalid College ID or password. Please verify your credentials or contact a verified Teacher.'
-            : role === 'teacher'
-              ? 'Invalid faculty credentials or password. Contact a Professor or your HOD if your account is not yet configured.'
-              : 'Invalid HOD credentials or password.',
-      });
+      return respondFailedAttempt(canonicalAccountKey);
     }
+
+    // Reset lockout counters on verified authentication (both canonical ID and typed identifier)
+    const keysToReset = Array.from(
+      new Set(
+        [
+          canonicalAccountKey,
+          identifier,
+          matchedRoleUser.email?.toLowerCase(),
+          matchedRoleUser.collegeId?.toLowerCase(),
+          matchedRoleUser.employeeId?.toLowerCase(),
+          matchedRoleUser.teacherId?.toLowerCase(),
+        ].filter(Boolean) as string[]
+      )
+    );
+    await Promise.all(keysToReset.map((k) => loginSecurity.resetLoginFailures(role, k, clientIp)));
 
     const token = createSessionToken({
       uid: matchedRoleUser.id,
@@ -1995,6 +2369,16 @@ app.get('/api/auth/me', requireAuth, (req: AuthenticatedRequest, res: Response) 
 
 app.post('/api/auth/forgot-password/request', async (req: Request, res: Response) => {
   try {
+    const clientIp = extractClientIp(req);
+    const rateCheck = await loginSecurity.checkAndConsumeAuthActionRateLimit('pw_reset_req', clientIp, 10, 15 * 60 * 1000);
+    if (!rateCheck.allowed) {
+      res.setHeader('Retry-After', String(rateCheck.retryAfterSeconds));
+      return res.status(429).json({
+        success: false,
+        retryAfterSeconds: rateCheck.retryAfterSeconds,
+        error: rateCheck.message || 'Too many password reset requests. Please try again later.',
+      });
+    }
     const rawIdentifier = String(req.body?.identifier || req.body?.email || '').trim();
     const role = req.body?.role as UserRole;
 
@@ -2134,6 +2518,16 @@ app.post('/api/auth/forgot-password/request', async (req: Request, res: Response
 
 app.post('/api/auth/forgot-password/verify', async (req: Request, res: Response) => {
   try {
+    const clientIp = extractClientIp(req);
+    const rateCheck = await loginSecurity.checkAndConsumeAuthActionRateLimit('pw_reset_verify', clientIp, 20, 15 * 60 * 1000);
+    if (!rateCheck.allowed) {
+      res.setHeader('Retry-After', String(rateCheck.retryAfterSeconds));
+      return res.status(429).json({
+        success: false,
+        retryAfterSeconds: rateCheck.retryAfterSeconds,
+        error: rateCheck.message || 'Too many verification attempts. Please try again later.',
+      });
+    }
     const rawIdentifier = String(req.body?.identifier || req.body?.email || '').trim();
     const role = req.body?.role as UserRole;
     const otp = String(req.body?.otp || '').trim();
@@ -2190,7 +2584,7 @@ app.post('/api/auth/forgot-password/verify', async (req: Request, res: Response)
     }
 
     const resetToken = crypto.randomBytes(24).toString('hex');
-    entry.resetToken = resetToken;
+    entry.resetToken = hashTokenSha256(resetToken);
     entry.resetExpiresAt = Date.now() + 10 * 60 * 1000;
     db.passwordResets[entryIdx] = entry;
 
@@ -2214,6 +2608,16 @@ app.post('/api/auth/forgot-password/verify', async (req: Request, res: Response)
 
 app.post('/api/auth/forgot-password/reset', async (req: Request, res: Response) => {
   try {
+    const clientIp = extractClientIp(req);
+    const rateCheck = await loginSecurity.checkAndConsumeAuthActionRateLimit('pw_reset_complete', clientIp, 20, 15 * 60 * 1000);
+    if (!rateCheck.allowed) {
+      res.setHeader('Retry-After', String(rateCheck.retryAfterSeconds));
+      return res.status(429).json({
+        success: false,
+        retryAfterSeconds: rateCheck.retryAfterSeconds,
+        error: rateCheck.message || 'Too many password reset attempts. Please try again later.',
+      });
+    }
     const rawIdentifier = String(req.body?.identifier || req.body?.email || '').trim();
     const role = req.body?.role as UserRole;
     const resetToken = String(req.body?.resetToken || '').trim();
@@ -2242,8 +2646,9 @@ app.post('/api/auth/forgot-password/reset', async (req: Request, res: Response) 
       return res.status(400).json({ success: false, error: 'Reset session expired. Please verify your code again.' });
     }
 
-    const tokA = Buffer.from(resetToken);
-    const tokB = Buffer.from(entry.resetToken);
+    const candidateHash = hashTokenSha256(resetToken);
+    const tokA = Buffer.from(candidateHash, 'utf8');
+    const tokB = Buffer.from(entry.resetToken, 'utf8');
     if (tokA.length !== tokB.length || !crypto.timingSafeEqual(tokA, tokB)) {
       return res.status(403).json({ success: false, error: 'Invalid reset token.' });
     }
@@ -2289,6 +2694,16 @@ function findMatchingStudentResetLinkEntry(
 
 app.post('/api/auth/student/forgot-password-link', async (req: Request, res: Response) => {
   try {
+    const clientIp = extractClientIp(req);
+    const rateCheck = await loginSecurity.checkAndConsumeAuthActionRateLimit('student_reset_link', clientIp, 10, 15 * 60 * 1000);
+    if (!rateCheck.allowed) {
+      res.setHeader('Retry-After', String(rateCheck.retryAfterSeconds));
+      return res.status(429).json({
+        success: false,
+        retryAfterSeconds: rateCheck.retryAfterSeconds,
+        error: rateCheck.message || 'Too many password reset link requests. Please try again later.',
+      });
+    }
     const rawEmail = String(req.body?.email || '').trim().toLowerCase();
     const rawCollegeId = String(req.body?.collegeId || '').trim();
     const rawRollNumber = String(req.body?.rollNumber || '').trim();
@@ -2523,6 +2938,16 @@ app.post('/api/auth/student/forgot-password-link', async (req: Request, res: Res
 
 app.post('/api/auth/student/reset-link/validate', async (req: Request, res: Response) => {
   try {
+    const clientIp = extractClientIp(req);
+    const rateCheck = await loginSecurity.checkAndConsumeAuthActionRateLimit('student_reset_validate', clientIp, 20, 15 * 60 * 1000);
+    if (!rateCheck.allowed) {
+      res.setHeader('Retry-After', String(rateCheck.retryAfterSeconds));
+      return res.status(429).json({
+        success: false,
+        retryAfterSeconds: rateCheck.retryAfterSeconds,
+        error: rateCheck.message || 'Too many reset link validation attempts. Please try again later.',
+      });
+    }
     const token = String(req.body?.token || '').trim();
     const { db, snapshot } = await loadDbWithSnapshot();
     const entry = findMatchingStudentResetLinkEntry(db.passwordResets, token);
@@ -2559,6 +2984,16 @@ app.post('/api/auth/student/reset-link/validate', async (req: Request, res: Resp
 
 app.post('/api/auth/student/reset-link/complete', async (req: Request, res: Response) => {
   try {
+    const clientIp = extractClientIp(req);
+    const rateCheck = await loginSecurity.checkAndConsumeAuthActionRateLimit('student_reset_complete', clientIp, 20, 15 * 60 * 1000);
+    if (!rateCheck.allowed) {
+      res.setHeader('Retry-After', String(rateCheck.retryAfterSeconds));
+      return res.status(429).json({
+        success: false,
+        retryAfterSeconds: rateCheck.retryAfterSeconds,
+        error: rateCheck.message || 'Too many password reset attempts. Please try again later.',
+      });
+    }
     const token = String(req.body?.token || '').trim();
     const newPassword = String(req.body?.newPassword || '');
     const confirmPassword = String(req.body?.confirmPassword || '');
@@ -2617,40 +3052,38 @@ app.get('/api/workspace/bootstrap', requireAuth, (req: AuthenticatedRequest, res
   const db = req.authDb!;
 
   if (user.role === 'student') {
-    const ownStudent = db.students.find(
-      (s: any) =>
-        s.id === user.profileRefId ||
-        (user.collegeId && s.collegeId === user.collegeId) ||
-        (s.rollNumber === user.rollNumber && s.className === user.className && s.section === user.section)
-    );
+    const ownStudent = findEnrolledStudentForUser(db, user);
+    const studentIdentity = ownStudent || {
+      id: user.profileRefId,
+      collegeId: user.collegeId,
+      rollNumber: user.rollNumber,
+      className: user.className,
+      section: user.section,
+    };
     const studentList = ownStudent ? [ownStudent] : [];
     const ownAttendance = db.attendance
       .map((session: any) => {
-        const ownRecords = (session.records || []).filter(
-          (r: any) =>
-            (ownStudent && r.studentId === ownStudent.id) ||
-            (ownStudent?.collegeId && r.collegeId === ownStudent.collegeId) ||
-            (user.rollNumber &&
-              r.rollNumber?.trim().toLowerCase() === user.rollNumber.trim().toLowerCase() &&
-              session.className?.trim().toLowerCase() === (user.className || '').trim().toLowerCase())
+        const ownRecords = (session.records || []).filter((r: any) =>
+          doesRecordMatchStudent(r, studentIdentity, {
+            className: session.className,
+            section: session.section,
+          })
         );
         if (ownRecords.length === 0) return null;
         return { ...session, records: ownRecords };
       })
       .filter(Boolean);
 
-    const ownMedical = db.medicalCertificates.filter(
-      (m: any) =>
-        (ownStudent && m.studentId === ownStudent.id) ||
-        (user.rollNumber && m.rollNumber?.trim().toLowerCase() === user.rollNumber.trim().toLowerCase())
+    const ownMedical = (db.medicalCertificates || []).filter((m: any) =>
+      doesRecordMatchStudent(m, studentIdentity)
     );
 
-    const ownCorrections = db.attendanceCorrections.filter(
-      (c: any) => (ownStudent && c.studentId === ownStudent.id) || c.rollNumber === user.rollNumber
+    const ownCorrections = (db.attendanceCorrections || []).filter((c: any) =>
+      doesRecordMatchStudent(c, studentIdentity)
     );
 
-    const ownNotifications = db.notifications.filter(
-      (n: any) => n.recipientUserId === user.id || n.recipientRole === 'all'
+    const ownNotifications = (db.notifications || []).filter((n: any) =>
+      isNotificationVisibleToUser(n, user)
     );
 
     return res.json({
@@ -2681,17 +3114,11 @@ app.get('/api/workspace/bootstrap', requireAuth, (req: AuthenticatedRequest, res
   }
 
   if (user.role === 'teacher') {
-    const canManageTeachers = isHodOrProfessor(db, user);
     const verifiedTeacher = isVerifiedTeacher(db, user);
     const allowedClasses = db.classes.filter((c: any) =>
       isTeacherAuthorizedForClass(user, c.name, c.section)
     );
     const globalStudents = verifiedTeacher ? sortStudents(db.students) : [];
-    const allowedStudentIds = new Set(
-      db.students
-        .filter((s: any) => isTeacherAuthorizedForClass(user, s.className, s.section))
-        .map((s: any) => s.id)
-    );
     const allowedAttendance = db.attendance.filter(
       (a: any) =>
         isTeacherAuthorizedForClass(user, a.className, a.section) &&
@@ -2709,22 +3136,15 @@ app.get('/api/workspace/bootstrap', requireAuth, (req: AuthenticatedRequest, res
         (isTeacherAuthorizedForClass(user, a.className, a.section) &&
           isTeacherAuthorizedForSubject(user, a.subject, db))
     );
-    const allowedCerts = db.medicalCertificates.filter(
-      (m: any) =>
-        allowedStudentIds.has(m.studentId) ||
-        isTeacherAuthorizedForClass(user, m.className, m.section)
-    );
+    const allowedCerts = getAuthorizedMedicalCertificates(db, user);
     const allowedCorrections = db.attendanceCorrections.filter(
       (c: any) =>
         c.requestedById === user.id ||
         (isTeacherAuthorizedForClass(user, c.className, c.section) &&
           isTeacherAuthorizedForSubject(user, c.subject, db))
     );
-    const teacherNotifs = db.notifications.filter(
-      (n: any) =>
-        n.recipientUserId === user.id ||
-        n.recipientRole === 'teacher' ||
-        n.recipientRole === 'all'
+    const teacherNotifs = (db.notifications || []).filter((n: any) =>
+      isNotificationVisibleToUser(n, user)
     );
     const teacherAlerts = (db.alertHistory || []).filter(
       (al: any) => al.teacherId === user.id || al.teacherEmail === user.email
@@ -2734,9 +3154,9 @@ app.get('/api/workspace/bootstrap', requireAuth, (req: AuthenticatedRequest, res
       success: true,
       data: {
         students: globalStudents,
-        classes: canManageTeachers ? db.classes : allowedClasses,
+        classes: allowedClasses,
         subjects: allowedSubjects,
-        professors: canManageTeachers ? (db.professors || []).map(sanitizeProfessor) : [],
+        professors: [],
         assignments: teacherAssignments,
         attendance: allowedAttendance,
         medicalCertificates: allowedCerts,
@@ -2750,11 +3170,8 @@ app.get('/api/workspace/bootstrap', requireAuth, (req: AuthenticatedRequest, res
   }
 
   // HOD receives complete institutional view (without password hashes)
-  const hodNotifs = db.notifications.filter(
-    (n: any) =>
-      n.recipientUserId === user.id ||
-      n.recipientRole === 'hod' ||
-      n.recipientRole === 'all'
+  const hodNotifs = (db.notifications || []).filter((n: any) =>
+    isNotificationVisibleToUser(n, user)
   );
 
   return res.json({
@@ -2782,13 +3199,7 @@ app.get('/api/student/dashboard', requireAuth, requireRole('student'), (req: Aut
   const user = req.authUser!;
   const db = req.authDb!;
 
-  const student =
-    db.students.find((s: any) => s.id === user.profileRefId) ||
-    db.students.find(
-      (s: any) =>
-        s.rollNumber?.trim().toLowerCase() === (user.rollNumber || '').trim().toLowerCase() &&
-        s.className?.trim().toLowerCase() === (user.className || '').trim().toLowerCase()
-    );
+  const student = findEnrolledStudentForUser(db, user);
 
   if (!student) {
     return res.status(404).json({ success: false, error: 'Student enrollment record not found.' });
@@ -2806,11 +3217,8 @@ app.get('/api/student/dashboard', requireAuth, requireRole('student'), (req: Aut
 
     if (!matchClass) return;
 
-    const entry = (session.records || []).find(
-      (r: any) =>
-        r.studentId === student.id ||
-        (student.collegeId && r.collegeId === student.collegeId) ||
-        r.rollNumber?.trim().toLowerCase() === student.rollNumber?.trim().toLowerCase()
+    const entry = (session.records || []).find((r: any) =>
+      doesRecordMatchStudent(r, student, { className: session.className, section: session.section })
     );
 
     if (entry) {
@@ -2832,12 +3240,8 @@ app.get('/api/student/dashboard', requireAuth, requireRole('student'), (req: Aut
 
   allEntries.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
-  const medicalCertificates = (db.medicalCertificates || []).filter(
-    (m: any) =>
-      m.studentId === student.id ||
-      (student.collegeId && m.collegeId === student.collegeId) ||
-      (m.rollNumber?.trim().toLowerCase() === student.rollNumber?.trim().toLowerCase() &&
-        m.className?.trim().toLowerCase() === student.className?.trim().toLowerCase())
+  const medicalCertificates = (db.medicalCertificates || []).filter((m: any) =>
+    doesRecordMatchStudent(m, student)
   );
 
   const computeSemesterStats = (semEntries: any[], semCerts: any[]) => {
@@ -2975,12 +3379,12 @@ app.get('/api/student/dashboard', requireAuth, requireRole('student'), (req: Aut
     }
   });
 
-  const corrections = db.attendanceCorrections.filter(
-    (c: any) => c.studentId === student.id || c.rollNumber === student.rollNumber
+  const corrections = (db.attendanceCorrections || []).filter((c: any) =>
+    doesRecordMatchStudent(c, student)
   );
 
-  const notifications = (db.notifications || []).filter(
-    (n: any) => n.recipientUserId === user.id || n.recipientRole === 'all'
+  const notifications = (db.notifications || []).filter((n: any) =>
+    isNotificationVisibleToUser(n, user)
   );
 
   res.json({
@@ -3035,9 +3439,7 @@ app.post('/api/student/corrections', requireAuth, requireRole('student'), async 
     const user = req.authUser!;
     const db = req.authDb!;
 
-    const student =
-      db.students.find((s: any) => s.id === user.profileRefId) ||
-      db.students.find((s: any) => s.rollNumber === user.rollNumber && s.className === user.className);
+    const student = findEnrolledStudentForUser(db, user);
 
     if (!student) {
       return res.status(404).json({ success: false, error: 'Student profile not found.' });
@@ -3130,9 +3532,7 @@ app.post('/api/student/medical-requests', requireAuth, requireRole('student'), a
     const user = req.authUser!;
     const db = req.authDb!;
 
-    const student =
-      db.students.find((s: any) => s.id === user.profileRefId) ||
-      db.students.find((s: any) => s.rollNumber === user.rollNumber && s.className === user.className);
+    const student = findEnrolledStudentForUser(db, user);
 
     if (!student) {
       return res.status(404).json({ success: false, error: 'Student profile not found.' });
@@ -3166,11 +3566,7 @@ app.post('/api/student/medical-requests', requireAuth, requireRole('student'), a
     const now = new Date();
     const existingThisMonth = (db.medicalCertificates || []).find((m: any) => {
       if (m.status === 'Rejected') return false;
-      const sameStudent =
-        m.studentId === student.id ||
-        (m.rollNumber?.trim().toLowerCase() === student.rollNumber?.trim().toLowerCase() &&
-          m.className?.trim().toLowerCase() === student.className?.trim().toLowerCase());
-      if (!sameStudent) return false;
+      if (!doesRecordMatchStudent(m, student)) return false;
       const ts = m.submittedAt || 0;
       if (!ts) return false;
       const d = new Date(ts);
@@ -3451,13 +3847,16 @@ app.put('/api/corrections/:id/review', requireAuth, requireRole('teacher', 'hod'
       });
     }
 
-    const studentUser = db.users.find(
-      (u) => u.role === 'student' && (u.profileRefId === reqItem.studentId || u.rollNumber === reqItem.rollNumber)
-    );
+    const studentUser = findStudentUserRecord(db, {
+      studentId: reqItem.studentId,
+      collegeId: reqItem.collegeId,
+      rollNumber: reqItem.rollNumber,
+      className: reqItem.className,
+      section: reqItem.section,
+    });
     if (studentUser) {
       pushNotification(db, {
         recipientUserId: studentUser.id,
-        recipientRole: 'student',
         title: `Correction Request ${decision}`,
         message: `Your correction request for ${reqItem.subject} on ${reqItem.date} was ${decision.toLowerCase()} by ${user.name}.${reviewNote ? ` Note: ${reviewNote}` : ''}`,
         type: decision === 'Approved' ? 'success' : 'warning',
@@ -3533,7 +3932,7 @@ app.post('/api/students', requireAuth, requireVerifiedTeacher, async (req: Authe
       });
     }
 
-    if (trimmedEmail && !trimmedEmail.includes('@')) {
+    if (trimmedEmail && !EMAIL_FORMAT_REGEX.test(trimmedEmail)) {
       return res.status(400).json({
         success: false,
         error: 'Please enter a valid student email address.',
@@ -3662,8 +4061,7 @@ app.post('/api/students', requireAuth, requireVerifiedTeacher, async (req: Authe
     if (!(await saveDbWithSnapshot(db, 'POST /api/students', req.authDbSnapshot))) {
       return res.status(500).json({
         success: false,
-        error: 'Student could not be saved to database. Please check database permissions.',
-        errorDetail: lastDbWriteError || undefined,
+        error: 'Student could not be saved to database. Please try again or contact your administrator.',
       });
     }
 
@@ -3673,7 +4071,6 @@ app.post('/api/students', requireAuth, requireVerifiedTeacher, async (req: Authe
     res.status(500).json({
       success: false,
       error: 'Student could not be saved.',
-      errorDetail: err?.message || undefined,
     });
   }
 });
@@ -3731,7 +4128,7 @@ app.put('/api/students/:id', requireAuth, requireVerifiedTeacher, async (req: Au
       });
     }
 
-    if (trimmedEmail && !trimmedEmail.includes('@')) {
+    if (trimmedEmail && !EMAIL_FORMAT_REGEX.test(trimmedEmail)) {
       return res.status(400).json({
         success: false,
         error: 'Please enter a valid student email address.',
@@ -3921,8 +4318,7 @@ app.put('/api/students/:id', requireAuth, requireVerifiedTeacher, async (req: Au
     if (!(await saveDbWithSnapshot(db, 'PUT /api/students/:id', req.authDbSnapshot))) {
       return res.status(500).json({
         success: false,
-        error: 'Student could not be saved to database. Please check database permissions.',
-        errorDetail: lastDbWriteError || undefined,
+        error: 'Student could not be saved to database. Please try again or contact your administrator.',
       });
     }
 
@@ -3932,7 +4328,6 @@ app.put('/api/students/:id', requireAuth, requireVerifiedTeacher, async (req: Au
     res.status(500).json({
       success: false,
       error: 'Student could not be saved.',
-      errorDetail: err?.message || undefined,
     });
   }
 });
@@ -3955,41 +4350,13 @@ app.delete('/api/students/:id', requireAuth, requireVerifiedTeacher, async (req:
       });
     }
 
-    const matchesTargetRecord = (rec: any) => {
-      if (!rec) return false;
-      if (rec.studentId === id) return true;
-      if (
-        target.collegeId &&
-        rec.collegeId &&
-        String(rec.collegeId).trim().toLowerCase() === String(target.collegeId).trim().toLowerCase()
-      ) {
-        return true;
-      }
-      const sameClassAndSection =
-        (!rec.className || rec.className.trim().toLowerCase() === String(target.className || '').trim().toLowerCase()) &&
-        (!rec.section || !target.section || rec.section.trim().toLowerCase() === String(target.section).trim().toLowerCase());
-      return Boolean(
-        sameClassAndSection &&
-          rec.rollNumber &&
-          String(rec.rollNumber).trim().toLowerCase() === String(target.rollNumber || '').trim().toLowerCase()
-      );
-    };
-
-    const hasAttendanceHistory = (db.attendance || []).some((session: any) => {
-      const sameClass =
-        session.className?.trim().toLowerCase() === target.className?.trim().toLowerCase() &&
-        (!session.section || session.section.trim().toLowerCase() === target.section?.trim().toLowerCase());
-      return (session.records || []).some(
-        (r: any) =>
-          r.studentId === id ||
-          (target.collegeId && r.collegeId && String(r.collegeId).toLowerCase() === String(target.collegeId).toLowerCase()) ||
-          (sameClass &&
-            r.rollNumber &&
-            String(r.rollNumber).trim().toLowerCase() === String(target.rollNumber || '').trim().toLowerCase())
-      );
-    });
-    const hasMedicalHistory = (db.medicalCertificates || []).some((m: any) => matchesTargetRecord(m));
-    const hasCorrectionHistory = (db.attendanceCorrections || []).some((c: any) => matchesTargetRecord(c));
+    const hasAttendanceHistory = (db.attendance || []).some((session: any) =>
+      (session.records || []).some((r: any) =>
+        doesRecordMatchStudent(r, target, { className: session.className, section: session.section })
+      )
+    );
+    const hasMedicalHistory = (db.medicalCertificates || []).some((m: any) => doesRecordMatchStudent(m, target));
+    const hasCorrectionHistory = (db.attendanceCorrections || []).some((c: any) => doesRecordMatchStudent(c, target));
     const hasHistory = hasAttendanceHistory || hasMedicalHistory || hasCorrectionHistory;
 
     let archived = false;
@@ -4039,7 +4406,6 @@ app.delete('/api/students/:id', requireAuth, requireVerifiedTeacher, async (req:
       return res.status(500).json({
         success: false,
         error: 'Failed to delete student from database.',
-        errorDetail: lastDbWriteError || undefined,
       });
     }
 
@@ -4056,7 +4422,6 @@ app.delete('/api/students/:id', requireAuth, requireVerifiedTeacher, async (req:
     res.status(500).json({
       success: false,
       error: 'Failed to delete student.',
-      errorDetail: err?.message || undefined,
     });
   }
 });
@@ -4603,14 +4968,14 @@ app.delete('/api/subjects/:id', requireAuth, requireRole('hod'), async (req: Aut
   }
 });
 
-// ---------------- PROFESSORS / TEACHERS MANAGEMENT (PROFESSOR OR HOD ONLY) ----------------
+// ---------------- PROFESSORS / TEACHERS MANAGEMENT (STRICTLY HOD ONLY) ----------------
 
-app.get('/api/professors', requireAuth, requireHodOrProfessor, (req: AuthenticatedRequest, res: Response) => {
+app.get('/api/professors', requireAuth, requireRole('hod'), (req: AuthenticatedRequest, res: Response) => {
   const db = req.authDb!;
   res.json({ success: true, professors: (db.professors || []).map(sanitizeProfessor) });
 });
 
-app.post('/api/professors', requireAuth, requireHodOrProfessor, async (req: AuthenticatedRequest, res: Response) => {
+app.post('/api/professors', requireAuth, requireRole('hod'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const actor = req.authUser!;
     const db = req.authDb!;
@@ -4621,14 +4986,19 @@ app.post('/api/professors', requireAuth, requireHodOrProfessor, async (req: Auth
     const designation = String(req.body?.designation || 'Assistant Professor').trim();
     const department = String(req.body?.department || 'CSE').trim();
     const status: 'Active' | 'Inactive' = req.body?.status === 'Inactive' ? 'Inactive' : 'Active';
-    const assignedClasses: string[] = Array.isArray(req.body?.assignedClasses)
-      ? req.body.assignedClasses.map((x: any) => String(x).trim()).filter(Boolean)
-      : [];
-    const assignedSubjects: string[] = Array.isArray(req.body?.assignedSubjects)
-      ? req.body.assignedSubjects.map((x: any) => String(x).trim()).filter(Boolean)
-      : [];
 
-    if (!name || !email || !email.includes('@') || !teacherId || !password || password.length < 6) {
+    const classValidation = validateTeacherAssignmentList(req.body?.assignedClasses, 'assignedClasses');
+    if (!classValidation.valid) {
+      return res.status(400).json({ success: false, error: classValidation.error });
+    }
+    const subjectValidation = validateTeacherAssignmentList(req.body?.assignedSubjects, 'assignedSubjects');
+    if (!subjectValidation.valid) {
+      return res.status(400).json({ success: false, error: subjectValidation.error });
+    }
+    const assignedClasses = classValidation.values;
+    const assignedSubjects = subjectValidation.values;
+
+    if (!name || !email || !EMAIL_FORMAT_REGEX.test(email) || !teacherId || !password || password.length < 6) {
       return res.status(400).json({
         success: false,
         error: 'Teacher name, Faculty ID, official college email, and a password of at least 6 characters are required.',
@@ -4640,7 +5010,11 @@ app.post('/api/professors', requireAuth, requireHodOrProfessor, async (req: Auth
     }
     if (
       db.professors.some((p: any) => (p.teacherId || '').toLowerCase() === teacherId.toLowerCase()) ||
-      db.users.some((u) => u.role === 'teacher' && (u.teacherId || '').toLowerCase() === teacherId.toLowerCase())
+      db.users.some(
+        (u) =>
+          (u.teacherId || '').toLowerCase() === teacherId.toLowerCase() ||
+          (u.employeeId || '').toLowerCase() === teacherId.toLowerCase()
+      )
     ) {
       return res.status(400).json({ success: false, error: `Faculty ID "${teacherId}" is already assigned.` });
     }
@@ -4678,7 +5052,7 @@ app.post('/api/professors', requireAuth, requireHodOrProfessor, async (req: Auth
     });
 
     appendAuditLog(db, actor, {
-      action: actor.role === 'hod' ? 'Teacher Registered by HOD' : 'Teacher Registered by Professor',
+      action: 'Teacher Registered by HOD',
       entityType: 'teacher',
       entityId: profRecord.id,
       targetLabel: `${name} (${teacherId})`,
@@ -4699,7 +5073,7 @@ app.post('/api/professors', requireAuth, requireHodOrProfessor, async (req: Auth
   }
 });
 
-app.put('/api/professors/:id', requireAuth, requireHodOrProfessor, async (req: AuthenticatedRequest, res: Response) => {
+app.put('/api/professors/:id', requireAuth, requireRole('hod'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const actor = req.authUser!;
     const db = req.authDb!;
@@ -4711,9 +5085,32 @@ app.put('/api/professors/:id', requireAuth, requireHodOrProfessor, async (req: A
       return res.status(404).json({ success: false, error: 'Teacher not found.' });
     }
 
+    if (assignedClasses !== undefined) {
+      const classValidation = validateTeacherAssignmentList(assignedClasses, 'assignedClasses');
+      if (!classValidation.valid) {
+        return res.status(400).json({ success: false, error: classValidation.error });
+      }
+      target.assignedClasses = classValidation.values;
+    }
+    if (assignedSubjects !== undefined) {
+      const subjectValidation = validateTeacherAssignmentList(assignedSubjects, 'assignedSubjects');
+      if (!subjectValidation.valid) {
+        return res.status(400).json({ success: false, error: subjectValidation.error });
+      }
+      target.assignedSubjects = subjectValidation.values;
+    }
+
     if (teacherId && String(teacherId).trim().toLowerCase() !== (target.teacherId || '').toLowerCase()) {
       const tid = String(teacherId).trim();
-      if (db.professors.some((p: any) => p.id !== id && (p.teacherId || '').toLowerCase() === tid.toLowerCase())) {
+      if (
+        db.professors.some((p: any) => p.id !== id && (p.teacherId || '').toLowerCase() === tid.toLowerCase()) ||
+        db.users.some(
+          (u) =>
+            u.profileRefId !== id &&
+            ((u.teacherId || '').toLowerCase() === tid.toLowerCase() ||
+              (u.employeeId || '').toLowerCase() === tid.toLowerCase())
+        )
+      ) {
         return res.status(400).json({ success: false, error: `Faculty ID "${tid}" is already in use.` });
       }
       target.teacherId = tid;
@@ -4722,8 +5119,6 @@ app.put('/api/professors/:id', requireAuth, requireHodOrProfessor, async (req: A
     if (designation !== undefined) target.designation = String(designation).trim();
     if (department !== undefined) target.department = String(department).trim();
     if (status === 'Active' || status === 'Inactive') target.status = status;
-    if (Array.isArray(assignedClasses)) target.assignedClasses = assignedClasses.map((x: any) => String(x).trim()).filter(Boolean);
-    if (Array.isArray(assignedSubjects)) target.assignedSubjects = assignedSubjects.map((x: any) => String(x).trim()).filter(Boolean);
 
     db.users = db.users.map((u) =>
       u.role === 'teacher' && u.profileRefId === id
@@ -4759,7 +5154,7 @@ app.put('/api/professors/:id', requireAuth, requireHodOrProfessor, async (req: A
   }
 });
 
-app.delete('/api/professors/:id', requireAuth, requireHodOrProfessor, async (req: AuthenticatedRequest, res: Response) => {
+app.delete('/api/professors/:id', requireAuth, requireRole('hod'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const actor = req.authUser!;
     const db = req.authDb!;
@@ -4951,15 +5346,21 @@ app.post('/api/hod/mail-test', requireAuth, requireRole('hod'), async (req: Auth
 app.get('/api/hod/db-diagnostics', requireAuth, requireRole('hod'), async (req: AuthenticatedRequest, res: Response) => {
   const db = req.authDb!;
   if (IS_SUPABASE_MODE) {
-    const supaHealth = await checkSupabaseConnection();
+    const supaHealth = await checkSupabaseConnection({ forceFullCheck: true });
     const writable = supaHealth.connected && supaHealth.schemaReady;
     return res.json({
       success: true,
       writable,
+      persistentStorage: writable,
+      ephemeralStorage: false,
       storageMode: STORAGE_MODE,
       supabaseConfigured: true,
       supabaseConnected: supaHealth.connected,
       schemaReady: supaHealth.schemaReady,
+      tablesChecked: supaHealth.tablesChecked,
+      missingTables: supaHealth.missingTables ?? [],
+      missingMigrations: supaHealth.missingMigrations ?? [],
+      ...(supaHealth.urlWarning ? { urlWarning: supaHealth.urlWarning } : {}),
       latencyMs: supaHealth.latencyMs,
       ephemeralStorageWarning: false,
       error: supaHealth.error || lastDbWriteError || null,
@@ -4983,14 +5384,19 @@ app.get('/api/hod/db-diagnostics', requireAuth, requireRole('hod'), async (req: 
     });
   }
   const dbCheck = checkDbWritable();
+  const isEphemeralFallback = STORAGE_MODE === 'local-filesystem';
   res.json({
     success: true,
     writable: dbCheck.writable,
+    persistentStorage: false,
+    ephemeralStorage: isEphemeralFallback,
     storageMode: STORAGE_MODE,
     supabaseConfigured: false,
+    supabaseConnected: false,
+    schemaReady: false,
     missingEnvVars: supabaseEnvDiag.missingEnvVars,
     hasPublishableKeyOnly: supabaseEnvDiag.hasPublishableKeyOnly,
-    ephemeralStorageWarning: Boolean(process.env.K_SERVICE && STORAGE_MODE === 'local-filesystem'),
+    ephemeralStorageWarning: isEphemeralFallback,
     error: dbCheck.error || lastDbWriteError || null,
     dataDir: DATA_DIR,
     dbFile: DB_FILE,
@@ -5019,6 +5425,7 @@ app.post('/api/hod/db-verify', requireAuth, requireRole('hod'), async (req: Auth
       recordDbError('supabase:POST /api/hod/db-verify', new Error(probe.error || 'Supabase write probe failed.'), 'supabase://public');
       return res.status(500).json({
         success: false,
+        persistentStorage: false,
         error: probe.error || 'Supabase write verification probe failed.',
         recentErrors: dbErrorHistory,
       });
@@ -5027,7 +5434,10 @@ app.post('/api/hod/db-verify', requireAuth, requireRole('hod'), async (req: Auth
     lastDbWriteAt = probe.updatedAt || Date.now();
     return res.json({
       success: true,
-      message: `Supabase PostgreSQL write-read probe succeeded (${probe.latencyMs}ms round-trip).`,
+      persistentStorage: true,
+      ephemeralStorage: false,
+      cleanedUp: Boolean(probe.cleanedUp),
+      message: `Supabase PostgreSQL temp-record write/read/delete probe succeeded (${probe.latencyMs}ms round-trip).`,
       lastWriteAt: lastDbWriteAt,
       lastWriteBytes: lastDbWriteBytes,
       latencyMs: probe.latencyMs,
@@ -5038,13 +5448,19 @@ app.post('/api/hod/db-verify', requireAuth, requireRole('hod'), async (req: Auth
   if (!ok) {
     return res.status(500).json({
       success: false,
+      persistentStorage: false,
       error: lastDbWriteError || 'Database write verification probe failed.',
       recentErrors: dbErrorHistory,
     });
   }
+  const isEphemeralFallback = STORAGE_MODE === 'local-filesystem';
   res.json({
     success: true,
-    message: `Database write-read probe succeeded (${lastDbWriteBytes || 0} bytes synced to disk).`,
+    persistentStorage: false,
+    ephemeralStorage: isEphemeralFallback,
+    message: isEphemeralFallback
+      ? `Warning: Local ephemeral disk write succeeded (${lastDbWriteBytes || 0} bytes), NOT durable Cloud Run persistence. Configure Supabase PostgreSQL.`
+      : `Custom directory write-read probe succeeded (${lastDbWriteBytes || 0} bytes synced to disk).`,
     lastWriteAt: lastDbWriteAt,
     lastWriteBytes: lastDbWriteBytes,
   });
@@ -5083,6 +5499,12 @@ app.post('/api/hod/assignments', requireAuth, requireRole('hod'), async (req: Au
       return res.status(400).json({
         success: false,
         error: 'Teacher, Class, Section, and Subject are required.',
+      });
+    }
+    if (className.includes('*') || section.includes('*') || subject.includes('*')) {
+      return res.status(400).json({
+        success: false,
+        error: 'Wildcard values are not permitted in lecture assignments.',
       });
     }
 
@@ -5239,17 +5661,8 @@ app.post('/api/alerts/send-student-warning', requireAuth, requireRole('teacher',
     const subjMap = new Map<string, { present: number; total: number }>();
 
     (db.attendance || []).forEach((sess: any) => {
-      if (
-        sess.className?.trim().toLowerCase() !== student.className?.trim().toLowerCase() ||
-        (sess.section && sess.section.trim().toLowerCase() !== student.section?.trim().toLowerCase())
-      ) {
-        return;
-      }
-      const rec = (sess.records || []).find(
-        (r: any) =>
-          r.studentId === student.id ||
-          (student.collegeId && r.collegeId === student.collegeId) ||
-          r.rollNumber?.trim().toLowerCase() === student.rollNumber?.trim().toLowerCase()
+      const rec = (sess.records || []).find((r: any) =>
+        doesRecordMatchStudent(r, student, { className: sess.className, section: sess.section })
       );
       if (rec) {
         totalClasses++;
@@ -5263,7 +5676,7 @@ app.post('/api/alerts/send-student-warning', requireAuth, requireRole('teacher',
     });
 
     const medDays = (db.medicalCertificates || [])
-      .filter((m: any) => m.studentId === student.id && isApprovedMedicalRecord(m))
+      .filter((m: any) => doesRecordMatchStudent(m, student) && isApprovedMedicalRecord(m))
       .reduce((s: number, c: any) => s + Math.min(5, Math.max(1, Number(c.gapDays) || 0)), 0);
     const adjPresent = totalClasses > 0 ? Math.min(totalClasses, rawPresent + medDays) : 0;
     const pct = totalClasses > 0 ? Math.round((adjPresent / totalClasses) * 1000) / 10 : 0;
@@ -5320,7 +5733,6 @@ app.post('/api/alerts/send-student-warning', requireAuth, requireRole('teacher',
     if (studentUser) {
       pushNotification(db, {
         recipientUserId: studentUser.id,
-        recipientRole: 'student',
         title: `Attendance Warning from ${actor.name}`,
         message: `Your attendance is ${pct}% (${adjPresent}/${totalClasses}). ${customMessage || 'Please improve attendance to stay >=75%.'}`,
         type: 'warning',
@@ -5357,11 +5769,7 @@ app.post('/api/alerts/send-student-warning', requireAuth, requireRole('teacher',
 app.get('/api/medical-certificates', requireAuth, requireRole('teacher', 'hod'), (req: AuthenticatedRequest, res: Response) => {
   const user = req.authUser!;
   const db = req.authDb!;
-  const list =
-    user.role === 'hod'
-      ? db.medicalCertificates
-      : db.medicalCertificates.filter((m: any) => isTeacherAuthorizedForClass(user, m.className, m.section));
-  res.json({ success: true, medicalCertificates: list });
+  res.json({ success: true, medicalCertificates: getAuthorizedMedicalCertificates(db, user) });
 });
 
 app.post('/api/medical-certificates', requireAuth, requireRole('teacher', 'hod'), async (req: AuthenticatedRequest, res: Response) => {
@@ -5386,15 +5794,18 @@ app.post('/api/medical-certificates', requireAuth, requireRole('teacher', 'hod')
       return res.status(403).json({ success: false, error: 'Unauthorized to approve increment for this class.' });
     }
 
+    const matchedStudent = db.students.find((s: any) => s.id === String(cert.studentId).trim());
+    if (!matchedStudent) {
+      return res.status(404).json({ success: false, error: 'Selected student record was not found.' });
+    }
+    if (!isTeacherAuthorizedForClass(user, matchedStudent.className, matchedStudent.section)) {
+      return res.status(403).json({ success: false, error: 'Unauthorized to approve increment for this student.' });
+    }
+
     const now = new Date();
     const usedThisMonth = (db.medicalCertificates || []).some((m: any) => {
       if (m.status === 'Rejected') return false;
-      const sameStd =
-        m.studentId === cert.studentId ||
-        (cert.rollNumber &&
-          m.rollNumber?.trim().toLowerCase() === String(cert.rollNumber).trim().toLowerCase() &&
-          m.className?.trim().toLowerCase() === String(cert.className).trim().toLowerCase());
-      if (!sameStd) return false;
+      if (!doesRecordMatchStudent(m, matchedStudent)) return false;
       const d = new Date(m.submittedAt || 0);
       return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
     });
@@ -5404,14 +5815,6 @@ app.post('/api/medical-certificates', requireAuth, requireRole('teacher', 'hod')
         success: false,
         error: 'This student has already used the medical certificate attendance facility this month.',
       });
-    }
-
-    const matchedStudent = db.students.find((s: any) => s.id === String(cert.studentId).trim());
-    if (!matchedStudent) {
-      return res.status(404).json({ success: false, error: 'Selected student record was not found.' });
-    }
-    if (!isTeacherAuthorizedForClass(user, matchedStudent.className, matchedStudent.section)) {
-      return res.status(403).json({ success: false, error: 'Unauthorized to approve increment for this student.' });
     }
 
     const nowTs = Date.now();
@@ -5463,7 +5866,7 @@ app.post('/api/medical-certificates', requireAuth, requireRole('teacher', 'hod')
     if (!(await saveDbWithSnapshot(db, 'POST /api/medical-certificates', req.authDbSnapshot))) {
       return res.status(500).json({ success: false, error: 'Database write failed while saving medical certificate.' });
     }
-    res.json({ success: true, medicalCertificates: db.medicalCertificates });
+    res.json({ success: true, medicalCertificates: getAuthorizedMedicalCertificates(db, user) });
   } catch (err) {
     console.error('Error saving medical certificate:', err);
     res.status(500).json({ success: false, error: 'Failed to save medical certificate.' });
@@ -5488,7 +5891,12 @@ app.put('/api/medical-certificates/:id/review', requireAuth, requireRole('teache
     }
 
     const record = db.medicalCertificates[idx];
-    if (!isTeacherAuthorizedForClass(user, record.className, record.section)) {
+    const linkedStudent = record.studentId
+      ? (db.students || []).find((s: any) => s.id === record.studentId)
+      : undefined;
+    const authClass = linkedStudent?.className || record.className;
+    const authSection = linkedStudent?.section || record.section;
+    if (!isTeacherAuthorizedForClass(user, authClass, authSection)) {
       return res.status(403).json({
         success: false,
         error: 'You are not authorized to review medical requests for this class.',
@@ -5514,13 +5922,16 @@ app.put('/api/medical-certificates/:id/review', requireAuth, requireRole('teache
       newValue: `${decision} (${record.gapDays} day${record.gapDays === 1 ? '' : 's'})${reviewNote ? `: ${reviewNote}` : ''}`,
     });
 
-    const studentUser = db.users.find(
-      (u) => u.role === 'student' && (u.profileRefId === record.studentId || u.rollNumber === record.rollNumber)
-    );
+    const studentUser = findStudentUserRecord(db, {
+      studentId: record.studentId,
+      collegeId: record.collegeId,
+      rollNumber: record.rollNumber,
+      className: authClass,
+      section: authSection,
+    });
     if (studentUser) {
       pushNotification(db, {
         recipientUserId: studentUser.id,
-        recipientRole: 'student',
         title: `Medical / Leave Request ${decision}`,
         message: `Your medical/leave request (${record.gapDays} day${record.gapDays === 1 ? '' : 's'}) was ${decision.toLowerCase()} by ${user.name}.${reviewNote ? ` Note: ${reviewNote}` : ''}`,
         type: decision === 'Approved' ? 'success' : 'warning',
@@ -5534,7 +5945,7 @@ app.put('/api/medical-certificates/:id/review', requireAuth, requireRole('teache
     if (!(await saveDbWithSnapshot(db, 'PUT /api/medical-certificates/:id/review', req.authDbSnapshot))) {
       return res.status(500).json({ success: false, error: 'Database write failed while updating medical review.' });
     }
-    res.json({ success: true, record, medicalCertificates: db.medicalCertificates });
+    res.json({ success: true, record, medicalCertificates: getAuthorizedMedicalCertificates(db, user) });
   } catch (err) {
     console.error('Review medical request error:', err);
     res.status(500).json({ success: false, error: 'Failed to process medical/leave request.' });
@@ -5573,7 +5984,12 @@ app.delete('/api/medical-certificates/:id', requireAuth, requireRole('teacher', 
     if (!target) {
       return res.status(404).json({ success: false, error: 'Medical certificate record not found in database.' });
     }
-    if (!isTeacherAuthorizedForClass(user, target.className, target.section)) {
+    const linkedStudent = target.studentId
+      ? (db.students || []).find((s: any) => s.id === target.studentId)
+      : undefined;
+    const authClass = linkedStudent?.className || target.className;
+    const authSection = linkedStudent?.section || target.section;
+    if (!isTeacherAuthorizedForClass(user, authClass, authSection)) {
       return res.status(403).json({ success: false, error: 'Unauthorized to delete this certificate.' });
     }
     db.medicalCertificates = db.medicalCertificates.filter((m: any) => m.id !== id);
@@ -5591,7 +6007,7 @@ app.delete('/api/medical-certificates/:id', requireAuth, requireRole('teacher', 
     if (!(await saveDbWithSnapshot(db, 'DELETE /api/medical-certificates/:id', req.authDbSnapshot))) {
       return res.status(500).json({ success: false, error: 'Database write failed while deleting medical certificate.' });
     }
-    res.json({ success: true, medicalCertificates: db.medicalCertificates });
+    res.json({ success: true, medicalCertificates: getAuthorizedMedicalCertificates(db, user) });
   } catch (err) {
     console.error('Error deleting medical certificate:', err);
     res.status(500).json({ success: false, error: 'Failed to delete medical certificate.' });
@@ -5625,8 +6041,8 @@ app.get('/api/hod/analytics', requireAuth, requireRole('hod'), (req: Authenticat
     let rawP = 0;
     let abs = 0;
     attendance.forEach((sess: any) => {
-      const rec = (sess.records || []).find(
-        (r: any) => r.studentId === std.id || r.rollNumber === std.rollNumber
+      const rec = (sess.records || []).find((r: any) =>
+        doesRecordMatchStudent(r, std, { className: sess.className, section: sess.section })
       );
       if (rec) {
         if (rec.status === 'Present') rawP++;
@@ -5636,7 +6052,7 @@ app.get('/api/hod/analytics', requireAuth, requireRole('hod'), (req: Authenticat
     const total = rawP + abs;
     if (total > 0) {
       const medDays = certs
-        .filter((c: any) => c.studentId === std.id || c.rollNumber === std.rollNumber)
+        .filter((c: any) => doesRecordMatchStudent(c, std))
         .reduce((s: number, c: any) => s + Math.min(5, Math.max(1, Number(c.gapDays) || 0)), 0);
       const adjP = Math.min(total, rawP + medDays);
       const pct = (adjP / total) * 100;
@@ -5677,9 +6093,7 @@ app.get('/api/hod/analytics', requireAuth, requireRole('hod'), (req: Authenticat
 app.get('/api/notifications', requireAuth, (req: AuthenticatedRequest, res: Response) => {
   const user = req.authUser!;
   const db = req.authDb!;
-  const list = db.notifications.filter(
-    (n: any) => n.recipientUserId === user.id || n.recipientRole === user.role || n.recipientRole === 'all'
-  );
+  const list = (db.notifications || []).filter((n: any) => isNotificationVisibleToUser(n, user));
   res.json({ success: true, notifications: list });
 });
 
@@ -5687,12 +6101,17 @@ app.put('/api/notifications/:id/read', requireAuth, async (req: AuthenticatedReq
   const user = req.authUser!;
   const db = req.authDb!;
   const { id } = req.params;
-  db.notifications = db.notifications.map((n: any) => {
-    if (n.id === id && (n.recipientUserId === user.id || n.recipientRole === user.role || n.recipientRole === 'all')) {
+  let matched = false;
+  db.notifications = (db.notifications || []).map((n: any) => {
+    if (n.id === id && isNotificationVisibleToUser(n, user)) {
+      matched = true;
       return { ...n, read: true };
     }
     return n;
   });
+  if (!matched) {
+    return res.status(404).json({ success: false, error: 'Notification not found.' });
+  }
   if (!(await saveDbWithSnapshot(db, 'PUT /api/notifications/:id/read', req.authDbSnapshot))) {
     return res.status(500).json({ success: false, error: 'Database write failed while updating notification.' });
   }
@@ -5702,8 +6121,8 @@ app.put('/api/notifications/:id/read', requireAuth, async (req: AuthenticatedReq
 app.put('/api/notifications/read-all', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   const user = req.authUser!;
   const db = req.authDb!;
-  db.notifications = db.notifications.map((n: any) => {
-    if (n.recipientUserId === user.id || n.recipientRole === user.role || n.recipientRole === 'all') {
+  db.notifications = (db.notifications || []).map((n: any) => {
+    if (isNotificationVisibleToUser(n, user)) {
       return { ...n, read: true };
     }
     return n;
@@ -5746,7 +6165,7 @@ app.put('/api/profile', requireAuth, async (req: AuthenticatedRequest, res: Resp
 
     if (req.body?.email !== undefined) {
       const nextEmail = String(req.body.email).trim().toLowerCase();
-      if (nextEmail && !nextEmail.includes('@')) {
+      if (nextEmail && !EMAIL_FORMAT_REGEX.test(nextEmail)) {
         return res.status(400).json({ success: false, error: 'Please enter a valid recovery email address.' });
       }
       if (
@@ -5919,15 +6338,31 @@ app.delete('/api/hod/account', requireAuth, requireRole('hod'), async (req: Auth
       return res.status(404).json({ success: false, error: 'HOD account not found in database.' });
     }
     const targetHod = db.users[idx];
-    const currentPassword = req.body?.currentPassword !== undefined ? String(req.body.currentPassword) : undefined;
-    if (currentPassword !== undefined) {
-      if (!verifyPassword(currentPassword, targetHod.passwordHash)) {
-        return res.status(401).json({ success: false, error: 'Current password verification failed.' });
-      }
-    } else if (req.body?.confirm !== true) {
+    const currentPassword =
+      typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
+    if (!currentPassword.trim()) {
       return res.status(400).json({
         success: false,
-        error: 'Explicit confirmation is required to delete the HOD account.',
+        error: 'Current password is required to delete your HOD account.',
+      });
+    }
+    if (!verifyPassword(currentPassword, targetHod.passwordHash)) {
+      return res.status(401).json({ success: false, error: 'Current password verification failed.' });
+    }
+
+    // Protect the last active HOD so the institution cannot lock itself out
+    const otherActiveDbHods = (db.users || []).filter(
+      (u) => u.id !== targetHod.id && u.role === 'hod' && u.status !== 'Inactive'
+    ).length;
+    const hasEnvHod = Boolean(
+      String(process.env.HOD_DEFAULT_EMAIL || '').trim() &&
+        String(process.env.HOD_DEFAULT_PASSWORD || '').trim()
+    );
+    if (otherActiveDbHods + (hasEnvHod ? 1 : 0) < 1) {
+      return res.status(409).json({
+        success: false,
+        error:
+          'Cannot delete the last active HOD account. Invite or register another active HOD account first so administration remains accessible.',
       });
     }
 
@@ -5971,6 +6406,9 @@ app.delete('/api/hod/account', requireAuth, requireRole('hod'), async (req: Auth
 
 async function startServer() {
   if (IS_SUPABASE_MODE) {
+    if (supabaseEnvDiag.urlWarning) {
+      console.warn('[SUPABASE_URL_NORMALIZED]', supabaseEnvDiag.urlWarning);
+    }
     if (!String(process.env.SESSION_SECRET || '').trim()) {
       SESSION_SECRET = await resolveSupabaseSessionSecret(SESSION_SECRET);
     }
@@ -5978,7 +6416,9 @@ async function startServer() {
     if (!supaStatus.connected || !supaStatus.schemaReady) {
       console.warn('[SUPABASE_STARTUP_CHECK]', supaStatus.error || 'Supabase not ready');
     } else {
-      console.log(`Supabase PostgreSQL connected & schema verified (${supaStatus.latencyMs}ms).`);
+      console.log(
+        `Supabase PostgreSQL connected & all ${supaStatus.tablesChecked} tables verified (${supaStatus.latencyMs}ms).`
+      );
     }
   } else {
     ensureDatabase();
@@ -5997,8 +6437,25 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), 'dist');
-    app.use(express.static(distPath));
+    app.use(
+      '/assets',
+      express.static(path.join(distPath, 'assets'), {
+        maxAge: '1y',
+        immutable: true,
+      })
+    );
+    app.use(
+      express.static(distPath, {
+        maxAge: '1h',
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('index.html')) {
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        },
+      })
+    );
     app.get('*', (_req: Request, res: Response) => {
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

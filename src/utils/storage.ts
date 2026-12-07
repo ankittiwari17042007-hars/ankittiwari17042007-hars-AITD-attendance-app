@@ -627,35 +627,46 @@ export async function fetchPublicClassesAndSubjects(): Promise<{
   }
 }
 
-export async function checkHodStatus(): Promise<boolean> {
+export interface HodRegistrationStatus {
+  hodConfigured: boolean;
+  bootstrapSecretConfigured: boolean;
+  registrationMode: 'bootstrap' | 'invite_or_hod';
+}
+
+export async function getHodRegistrationStatus(): Promise<HodRegistrationStatus> {
   try {
     const res = await fetch('/api/auth/hod/status');
     const data = await res.json();
-    return Boolean(data.hodConfigured);
+    const configured = Boolean(data.hodConfigured);
+    return {
+      hodConfigured: configured,
+      bootstrapSecretConfigured: Boolean(data.bootstrapSecretConfigured),
+      registrationMode: configured ? 'invite_or_hod' : 'bootstrap',
+    };
   } catch {
-    return true;
+    return {
+      hodConfigured: true,
+      bootstrapSecretConfigured: false,
+      registrationMode: 'invite_or_hod',
+    };
   }
 }
 
-export async function setupHodAccount(params: {
+export async function checkHodStatus(): Promise<boolean> {
+  const status = await getHodRegistrationStatus();
+  return status.hodConfigured;
+}
+
+export async function setupHodAccount(_params: {
   name: string;
   email: string;
   password: string;
   department?: string;
 }): Promise<{ success: boolean; user?: CurrentUser; error?: string }> {
-  const { res, data } = await executeDatabaseWrite({
-    method: 'POST',
-    url: '/api/auth/hod/setup',
-    operation: 'setupHodAccount',
-    payload: params,
-  });
-  if (!res || !res.ok || !data.success) {
-    return { success: false, error: data.error || 'Failed to initialize HOD account.' };
-  }
-  setAuthToken(data.token || null);
-  setCurrentUser(data.user);
-  await syncDatabaseWithServer();
-  return { success: true, user: data.user };
+  return {
+    success: false,
+    error: 'Legacy unauthenticated HOD setup has been retired. Use registerHodAccount with setupSecret or inviteCode.',
+  };
 }
 
 export async function registerHodAccount(params: {
@@ -666,7 +677,9 @@ export async function registerHodAccount(params: {
   employeeId: string;
   password: string;
   confirmPassword: string;
-}): Promise<{ success: boolean; user?: CurrentUser; message?: string; error?: string }> {
+  setupSecret?: string;
+  inviteCode?: string;
+}): Promise<{ success: boolean; user?: CurrentUser; message?: string; retryAfterSeconds?: number; error?: string }> {
   const { res, data } = await executeDatabaseWrite({
     method: 'POST',
     url: '/api/auth/hod/register',
@@ -674,7 +687,14 @@ export async function registerHodAccount(params: {
     payload: params,
   });
   if (!res || !res.ok || !data.success) {
-    return { success: false, error: data.error || 'Failed to register HOD profile.' };
+    const retryHeader = res?.headers.get('Retry-After');
+    const retryAfterSeconds =
+      Number(data.retryAfterSeconds) || (retryHeader ? Number(retryHeader) : undefined);
+    return {
+      success: false,
+      retryAfterSeconds: retryAfterSeconds && retryAfterSeconds > 0 ? retryAfterSeconds : undefined,
+      error: data.error || 'Failed to register HOD profile.',
+    };
   }
   return {
     success: true,
@@ -683,13 +703,89 @@ export async function registerHodAccount(params: {
   };
 }
 
+export interface HodInvitationSummary {
+  id: string;
+  invitedEmail: string | null;
+  department: string | null;
+  createdByName: string | null;
+  expiresAt: number;
+  usedAt?: number | null;
+  revoked?: boolean;
+  createdAt: number;
+  status: 'active' | 'used' | 'revoked' | 'expired';
+}
+
+export async function listHodInvitationsAsync(): Promise<{
+  success: boolean;
+  invitations: HodInvitationSummary[];
+  error?: string;
+}> {
+  try {
+    const res = await apiFetch('/api/hod/invitations');
+    const data = await parseApiJsonSafe(res, 'GET /api/hod/invitations');
+    if (!res.ok || !data.success) {
+      return { success: false, invitations: [], error: data.error || 'Failed to load HOD invitations.' };
+    }
+    return { success: true, invitations: Array.isArray(data.invitations) ? data.invitations : [] };
+  } catch {
+    return { success: false, invitations: [], error: 'Network error loading HOD invitations.' };
+  }
+}
+
+export async function createHodInvitationAsync(params: {
+  invitedEmail?: string;
+  department?: string;
+  ttlHours?: number;
+}): Promise<{
+  success: boolean;
+  inviteCode?: string;
+  invitation?: HodInvitationSummary;
+  error?: string;
+}> {
+  const { res, data } = await executeDatabaseWrite({
+    method: 'POST',
+    url: '/api/hod/invitations',
+    operation: 'createHodInvitation',
+    payload: params,
+  });
+  if (!res || !res.ok || !data.success) {
+    return { success: false, error: data.error || 'Failed to create HOD invitation.' };
+  }
+  return {
+    success: true,
+    inviteCode: data.inviteCode,
+    invitation: data.invitation,
+  };
+}
+
+export async function revokeHodInvitationAsync(id: string): Promise<{ success: boolean; error?: string }> {
+  const { res, data } = await executeDatabaseWrite({
+    method: 'DELETE',
+    url: `/api/hod/invitations/${encodeURIComponent(id)}`,
+    operation: 'revokeHodInvitation',
+  });
+  if (!res || !res.ok || !data.success) {
+    return { success: false, error: data.error || 'Failed to revoke HOD invitation.' };
+  }
+  return { success: true };
+}
+
 export async function loginWithRole(params: {
   role: UserRole;
   identifier?: string;
   email?: string;
   collegeId?: string;
   password: string;
-}): Promise<{ success: boolean; user?: CurrentUser; error?: string }> {
+}): Promise<{
+  success: boolean;
+  user?: CurrentUser;
+  locked?: boolean;
+  retryAfterSeconds?: number;
+  lockedUntil?: number;
+  failedAttempts?: number;
+  remainingAttempts?: number;
+  error?: string;
+}> {
   try {
     const res = await apiFetch('/api/auth/login', {
       method: 'POST',
@@ -697,7 +793,20 @@ export async function loginWithRole(params: {
     });
     const data = await parseApiJsonSafe(res, 'POST /api/auth/login');
     if (!res.ok || !data.success) {
-      return { success: false, error: data.error || 'Invalid credentials.' };
+      const retryHeader = res.headers.get('Retry-After');
+      const retryAfterSeconds =
+        Number(data.retryAfterSeconds) || (retryHeader ? Number(retryHeader) : undefined);
+      const isLocked = res.status === 429 || Boolean(data.locked);
+      return {
+        success: false,
+        locked: isLocked,
+        retryAfterSeconds: retryAfterSeconds && retryAfterSeconds > 0 ? retryAfterSeconds : undefined,
+        lockedUntil: Number(data.lockedUntil) || undefined,
+        failedAttempts: Number(data.failedAttempts) || undefined,
+        remainingAttempts:
+          typeof data.remainingAttempts === 'number' ? data.remainingAttempts : undefined,
+        error: data.error || 'Invalid credentials.',
+      };
     }
     setAuthToken(data.token || null);
     setCurrentUser(data.user);
@@ -1692,37 +1801,59 @@ export function getMedicalCertificates(): MedicalCertificateRecord[] {
   return cachedMedicalCertificates;
 }
 
+function matchesMedicalCertStudent(
+  cert: MedicalCertificateRecord,
+  studentId?: string,
+  rollNumber?: string,
+  className?: string,
+  section?: string
+): boolean {
+  const certSid = String(cert.studentId || '').trim();
+  const targetSid = String(studentId || '').trim();
+  if (certSid) {
+    return Boolean(targetSid && certSid === targetSid);
+  }
+  // Legacy fallback ONLY when record has no studentId: require className + section + rollNumber
+  const cRoll = String(cert.rollNumber || '').trim().toLowerCase();
+  const cClass = String(cert.className || '').trim().toLowerCase();
+  const cSec = String(cert.section || '').trim().toLowerCase();
+  const tRoll = String(rollNumber || '').trim().toLowerCase();
+  const tClass = String(className || '').trim().toLowerCase();
+  const tSec = String(section || '').trim().toLowerCase();
+  if (!cRoll || !cClass || !tRoll || !tClass) return false;
+  if (cRoll !== tRoll || cClass !== tClass) return false;
+  if (cSec && tSec) return cSec === tSec;
+  return !cSec && !tSec;
+}
+
 export function getStudentMedicalCertificates(
   studentId: string,
   rollNumber?: string,
-  className?: string
+  className?: string,
+  section?: string
 ): MedicalCertificateRecord[] {
-  return cachedMedicalCertificates.filter((c) => {
-    if (c.studentId === studentId) return true;
-    if (
-      rollNumber &&
-      c.rollNumber.trim().toLowerCase() === rollNumber.trim().toLowerCase() &&
-      (!className || c.className.trim().toLowerCase() === className.trim().toLowerCase())
-    ) {
-      return true;
-    }
-    return false;
-  });
+  return cachedMedicalCertificates.filter((c) =>
+    matchesMedicalCertStudent(c, studentId, rollNumber, className, section)
+  );
 }
 
 export function getStudentMedicalIncrementDays(
   studentId: string,
   rollNumber?: string,
-  className?: string
+  className?: string,
+  section?: string
 ): number {
-  const certs = getStudentMedicalCertificates(studentId, rollNumber, className).filter(isApprovedMedicalRecord);
+  const certs = getStudentMedicalCertificates(studentId, rollNumber, className, section).filter(
+    isApprovedMedicalRecord
+  );
   return certs.reduce((sum, cert) => sum + Math.min(5, Math.max(1, cert.gapDays || 0)), 0);
 }
 
 export function checkStudentMedicalEligibilityThisMonth(
   studentId: string,
   rollNumber?: string,
-  className?: string
+  className?: string,
+  section?: string
 ): { eligible: boolean; existingRecord?: MedicalCertificateRecord; message?: string } {
   if (!studentId && !rollNumber) {
     return { eligible: true };
@@ -1735,14 +1866,7 @@ export function checkStudentMedicalEligibilityThisMonth(
 
   const existingThisMonth = allCerts.find((cert) => {
     if (cert.status === 'Rejected') return false;
-    const isIdMatch = Boolean(studentId && cert.studentId && cert.studentId === studentId);
-    const isRollClassMatch = Boolean(
-      rollNumber &&
-        cert.rollNumber.trim().toLowerCase() === rollNumber.trim().toLowerCase() &&
-        (!className || cert.className.trim().toLowerCase() === className.trim().toLowerCase())
-    );
-
-    if (!isIdMatch && !isRollClassMatch) return false;
+    if (!matchesMedicalCertStudent(cert, studentId, rollNumber, className, section)) return false;
 
     const certTimestamp = cert.submittedAt || (cert.submissionDate ? new Date(cert.submissionDate).getTime() : 0);
     if (certTimestamp) {
@@ -2016,13 +2140,16 @@ export async function updateOwnProfileAsync(updates: {
 }
 
 export async function deleteHodAccountAsync(
-  currentPassword?: string
+  currentPassword: string
 ): Promise<{ success: boolean; error?: string }> {
+  if (!currentPassword || !currentPassword.trim()) {
+    return { success: false, error: 'Current password is required to delete your HOD account.' };
+  }
   const { res, data: json } = await executeDatabaseWrite({
     method: 'DELETE',
     url: '/api/hod/account',
     operation: 'deleteHodAccount',
-    payload: currentPassword !== undefined ? { currentPassword, confirm: true } : { confirm: true },
+    payload: { currentPassword, confirm: true },
   });
   if (!res || !res.ok || !json.success) {
     return { success: false, error: json.error || 'Failed to delete HOD account.' };

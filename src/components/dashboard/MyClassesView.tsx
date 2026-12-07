@@ -11,7 +11,6 @@ import {
   DATA_SYNC_EVENT,
 } from '../../utils/storage';
 import {
-  BookOpen,
   Users,
   ClipboardCheck,
   AlertTriangle,
