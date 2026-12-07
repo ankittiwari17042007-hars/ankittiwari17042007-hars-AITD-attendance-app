@@ -484,16 +484,16 @@ export const ReportsView: React.FC = () => {
                 No student attendance records match the selected filters.
               </p>
             ) : (
-              <table className="w-full text-left text-xs text-slate-300">
+              <table aria-label="Student attendance report" className="w-full text-left text-xs text-slate-300">
                 <thead className="bg-slate-950 uppercase text-slate-400 border-b border-slate-800">
                   <tr>
-                    <th className="py-3 px-4">College ID</th>
-                    <th className="py-3 px-4">Roll No</th>
-                    <th className="py-3 px-4">Student Name</th>
-                    <th className="py-3 px-4">Class & Sec</th>
-                    <th className="py-3 px-4 text-center">Present / Total</th>
-                    <th className="py-3 px-4 text-right">Percentage</th>
-                    <th className="py-3 px-4 text-right">Status</th>
+                    <th scope="col" className="py-3 px-4">College ID</th>
+                    <th scope="col" className="py-3 px-4">Roll No</th>
+                    <th scope="col" className="py-3 px-4">Student Name</th>
+                    <th scope="col" className="py-3 px-4">Class & Sec</th>
+                    <th scope="col" className="py-3 px-4 text-center">Present / Total</th>
+                    <th scope="col" className="py-3 px-4 text-right">Percentage</th>
+                    <th scope="col" className="py-3 px-4 text-right">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/80">
@@ -529,14 +529,14 @@ export const ReportsView: React.FC = () => {
 
         {reportType === 'subject' && (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-300">
+            <table aria-label="Subject-wise attendance report" className="w-full text-left text-xs text-slate-300">
               <thead className="bg-slate-950 uppercase text-slate-400 border-b border-slate-800">
                 <tr>
-                  <th className="py-3 px-4">Subject</th>
-                  <th className="py-3 px-4 text-center">Lectures</th>
-                  <th className="py-3 px-4 text-center">Present</th>
-                  <th className="py-3 px-4 text-center">Absent</th>
-                  <th className="py-3 px-4 text-right">Attendance %</th>
+                  <th scope="col" className="py-3 px-4">Subject</th>
+                  <th scope="col" className="py-3 px-4 text-center">Lectures</th>
+                  <th scope="col" className="py-3 px-4 text-center">Present</th>
+                  <th scope="col" className="py-3 px-4 text-center">Absent</th>
+                  <th scope="col" className="py-3 px-4 text-right">Attendance %</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/80">
@@ -561,14 +561,14 @@ export const ReportsView: React.FC = () => {
 
         {reportType === 'class' && (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-300">
+            <table aria-label="Class-wise attendance report" className="w-full text-left text-xs text-slate-300">
               <thead className="bg-slate-950 uppercase text-slate-400 border-b border-slate-800">
                 <tr>
-                  <th className="py-3 px-4">Class</th>
-                  <th className="py-3 px-4">Section</th>
-                  <th className="py-3 px-4 text-center">Sessions</th>
-                  <th className="py-3 px-4 text-center">Present / Total</th>
-                  <th className="py-3 px-4 text-right">Attendance %</th>
+                  <th scope="col" className="py-3 px-4">Class</th>
+                  <th scope="col" className="py-3 px-4">Section</th>
+                  <th scope="col" className="py-3 px-4 text-center">Sessions</th>
+                  <th scope="col" className="py-3 px-4 text-center">Present / Total</th>
+                  <th scope="col" className="py-3 px-4 text-right">Attendance %</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/80">
@@ -600,15 +600,15 @@ export const ReportsView: React.FC = () => {
                 No teacher session activity matches the selected filters.
               </p>
             ) : (
-              <table className="w-full text-left text-xs text-slate-300">
+              <table aria-label="Teacher session activity report" className="w-full text-left text-xs text-slate-300">
                 <thead className="bg-slate-950 uppercase text-slate-400 border-b border-slate-800">
                   <tr>
-                    <th className="py-3 px-4">Teacher Name</th>
-                    <th className="py-3 px-4 text-center">Sessions</th>
-                    <th className="py-3 px-4">Classes</th>
-                    <th className="py-3 px-4">Subjects</th>
-                    <th className="py-3 px-4 text-right">Avg %</th>
-                    <th className="py-3 px-4 text-right">Last Date</th>
+                    <th scope="col" className="py-3 px-4">Teacher Name</th>
+                    <th scope="col" className="py-3 px-4 text-center">Sessions</th>
+                    <th scope="col" className="py-3 px-4">Classes</th>
+                    <th scope="col" className="py-3 px-4">Subjects</th>
+                    <th scope="col" className="py-3 px-4 text-right">Avg %</th>
+                    <th scope="col" className="py-3 px-4 text-right">Last Date</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/80">
@@ -635,14 +635,14 @@ export const ReportsView: React.FC = () => {
 
         {reportType === 'date-range' && (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-300">
+            <table aria-label="Date-range attendance session report" className="w-full text-left text-xs text-slate-300">
               <thead className="bg-slate-950 uppercase text-slate-400 border-b border-slate-800">
                 <tr>
-                  <th className="py-3 px-4">Date</th>
-                  <th className="py-3 px-4">Class & Sec</th>
-                  <th className="py-3 px-4">Subject / Lecture</th>
-                  <th className="py-3 px-4">Teacher</th>
-                  <th className="py-3 px-4 text-right">Rate</th>
+                  <th scope="col" className="py-3 px-4">Date</th>
+                  <th scope="col" className="py-3 px-4">Class & Sec</th>
+                  <th scope="col" className="py-3 px-4">Subject / Lecture</th>
+                  <th scope="col" className="py-3 px-4">Teacher</th>
+                  <th scope="col" className="py-3 px-4 text-right">Rate</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/80">

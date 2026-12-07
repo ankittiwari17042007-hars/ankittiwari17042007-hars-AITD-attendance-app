@@ -169,7 +169,7 @@ export const YearlyPercentageView: React.FC = () => {
                 <BookOpen className="w-5 h-5 text-indigo-400" />
               </div>
               <div className="text-3xl font-extrabold text-white">{stats.totalClasses}</div>
-              <p className="text-xs text-slate-500 mt-1">Lectures held in session {selectedAcademicYear}</p>
+              <p className="text-xs text-slate-400 mt-1">Lectures held in session {selectedAcademicYear}</p>
             </div>
 
             <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800 shadow-xl">
@@ -178,7 +178,7 @@ export const YearlyPercentageView: React.FC = () => {
                 <CheckCircle className="w-5 h-5 text-emerald-400" />
               </div>
               <div className="text-3xl font-extrabold text-emerald-400">{stats.totalPresent}</div>
-              <p className="text-xs text-slate-500 mt-1">Student attendance tallies</p>
+              <p className="text-xs text-slate-400 mt-1">Student attendance tallies</p>
             </div>
 
             <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800 shadow-xl">
@@ -187,7 +187,7 @@ export const YearlyPercentageView: React.FC = () => {
                 <XCircle className="w-5 h-5 text-rose-400" />
               </div>
               <div className="text-3xl font-extrabold text-rose-400">{stats.totalAbsent}</div>
-              <p className="text-xs text-slate-500 mt-1">Total absence marks</p>
+              <p className="text-xs text-slate-400 mt-1">Total absence marks</p>
             </div>
 
             <div className="p-5 rounded-2xl bg-gradient-to-br from-indigo-950/80 to-slate-900 border border-indigo-500/30 shadow-xl">
@@ -212,14 +212,14 @@ export const YearlyPercentageView: React.FC = () => {
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm text-slate-300">
+                <table aria-label="Yearly student attendance percentages" className="w-full text-left text-sm text-slate-300">
                   <thead className="bg-slate-950 text-xs uppercase tracking-wider text-slate-400 border-b border-slate-800">
                     <tr>
-                      <th className="py-3 px-4 font-semibold">Month</th>
-                      <th className="py-3 px-4 font-semibold">Total Lectures</th>
-                      <th className="py-3 px-4 font-semibold">Present Count</th>
-                      <th className="py-3 px-4 font-semibold">Absent Count</th>
-                      <th className="py-3 px-4 font-semibold text-right">Attendance %</th>
+                      <th scope="col" className="py-3 px-4 font-semibold">Month</th>
+                      <th scope="col" className="py-3 px-4 font-semibold">Total Lectures</th>
+                      <th scope="col" className="py-3 px-4 font-semibold">Present Count</th>
+                      <th scope="col" className="py-3 px-4 font-semibold">Absent Count</th>
+                      <th scope="col" className="py-3 px-4 font-semibold text-right">Attendance %</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/80">

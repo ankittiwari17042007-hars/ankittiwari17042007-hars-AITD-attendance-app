@@ -184,7 +184,7 @@ export const StudentHistoryView: React.FC = () => {
               value={inputIdentifier}
               onChange={(e) => setInputIdentifier(e.target.value)}
               placeholder="e.g. 26-CS-024 or 24"
-              className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 font-mono"
+              className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 font-mono"
             />
           </div>
 
@@ -396,7 +396,7 @@ export const StudentHistoryView: React.FC = () => {
                     <BookOpen className="w-5 h-5 text-indigo-400" />
                   </div>
                   <div className="text-3xl font-extrabold text-white tabular-nums">{searchResult.totalClasses}</div>
-                  <p className="text-xs text-slate-500 mt-1">Lectures conducted</p>
+                  <p className="text-xs text-slate-400 mt-1">Lectures conducted</p>
                 </div>
 
                 <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800 shadow-xl">
@@ -405,7 +405,7 @@ export const StudentHistoryView: React.FC = () => {
                     <CheckCircle className="w-5 h-5 text-emerald-400" />
                   </div>
                   <div className="text-3xl font-extrabold text-emerald-400 tabular-nums">{searchResult.present}</div>
-                  <p className="text-xs text-slate-500 mt-1">
+                  <p className="text-xs text-slate-400 mt-1">
                     Classes attended
                     {(searchResult.medicalGapDays || 0) > 0 && (
                       <span className="text-indigo-400 ml-1 font-semibold">
@@ -421,7 +421,7 @@ export const StudentHistoryView: React.FC = () => {
                     <XCircle className="w-5 h-5 text-rose-400" />
                   </div>
                   <div className="text-3xl font-extrabold text-rose-400 tabular-nums">{searchResult.absent}</div>
-                  <p className="text-xs text-slate-500 mt-1">Classes missed</p>
+                  <p className="text-xs text-slate-400 mt-1">Classes missed</p>
                 </div>
 
                 {(() => {
@@ -454,13 +454,13 @@ export const StudentHistoryView: React.FC = () => {
                     <p className="text-xs text-slate-400 py-6 text-center">No subject attendance logged yet.</p>
                   ) : (
                     <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs text-slate-300">
+                      <table aria-label="Student subject attendance breakdown" className="w-full text-left text-xs text-slate-300">
                         <thead className="bg-slate-950 uppercase text-slate-400 border-b border-slate-800">
                           <tr>
-                            <th className="py-2.5 px-3">Subject</th>
-                            <th className="py-2.5 px-3 text-center">Present / Total</th>
-                            <th className="py-2.5 px-3 text-right">%</th>
-                            <th className="py-2.5 px-3 text-right">Status</th>
+                            <th scope="col" className="py-2.5 px-3">Subject</th>
+                            <th scope="col" className="py-2.5 px-3 text-center">Present / Total</th>
+                            <th scope="col" className="py-2.5 px-3 text-right">%</th>
+                            <th scope="col" className="py-2.5 px-3 text-right">Status</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-800/80">
@@ -476,7 +476,7 @@ export const StudentHistoryView: React.FC = () => {
                                   {sub.percentage}%
                                 </td>
                                 <td className="py-2.5 px-3 text-right">
-                                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${t.badgeClass}`}>
+                                  <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${t.badgeClass}`}>
                                     {sub.riskStatus}
                                   </span>
                                 </td>
@@ -510,7 +510,7 @@ export const StudentHistoryView: React.FC = () => {
                             : 'bg-rose-500';
                         return (
                           <div key={pt.date} className="flex-1 flex flex-col items-center justify-end h-full gap-1">
-                            <span className="text-[10px] font-mono text-slate-300 tabular-nums">
+                            <span className="text-[11px] font-mono text-slate-300 tabular-nums">
                               {pt.percentage}%
                             </span>
                             <div
@@ -518,7 +518,7 @@ export const StudentHistoryView: React.FC = () => {
                               style={{ height: `${Math.max(8, pt.percentage)}%` }}
                               title={`${pt.date}: ${pt.percentage}% (${pt.present}/${pt.total})`}
                             />
-                            <span className="text-[9px] font-mono text-slate-500 pb-1">
+                            <span className="text-[11px] font-mono text-slate-400 pb-1">
                               {pt.date.slice(5)}
                             </span>
                           </div>
@@ -549,7 +549,7 @@ export const StudentHistoryView: React.FC = () => {
                             {al.deliveryMethod === 'smtp' ? 'SMTP Email + Portal' : 'Student Portal Notification'}
                           </p>
                         </div>
-                        <span className="text-[11px] font-mono text-slate-500 shrink-0">
+                        <span className="text-[11px] font-mono text-slate-400 shrink-0">
                           {new Date(al.sentAt).toLocaleString('en-IN')}
                         </span>
                       </div>
@@ -720,13 +720,13 @@ export const StudentHistoryView: React.FC = () => {
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-left text-sm text-slate-300">
+                    <table aria-label="Student lecture-by-lecture attendance history" className="w-full text-left text-sm text-slate-300">
                       <thead className="bg-slate-950 text-xs uppercase tracking-wider text-slate-400 border-b border-slate-800">
                         <tr>
-                          <th className="py-3 px-4 font-semibold">Date</th>
-                          <th className="py-3 px-4 font-semibold">Class</th>
-                          <th className="py-3 px-4 font-semibold">Section / Lecture</th>
-                          <th className="py-3 px-4 font-semibold text-right">Status</th>
+                          <th scope="col" className="py-3 px-4 font-semibold">Date</th>
+                          <th scope="col" className="py-3 px-4 font-semibold">Class</th>
+                          <th scope="col" className="py-3 px-4 font-semibold">Section / Lecture</th>
+                          <th scope="col" className="py-3 px-4 font-semibold text-right">Status</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-800/80">

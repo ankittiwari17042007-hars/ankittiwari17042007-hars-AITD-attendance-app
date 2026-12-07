@@ -9,7 +9,15 @@
     "start": "node dist/server.cjs",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "lint:strict": "tsc --noEmit --noUnusedLocals --noUnusedParameters",
+    "test": "node --test tests/unit.test.mjs tests/integration-e2e.test.mjs",
+    "test:unit": "node --test tests/unit.test.mjs",
+    "test:e2e": "node --test tests/integration-e2e.test.mjs",
+    "test:audit": "node tests/master-audit.test.mjs && node tests/supabase-url-and-health.test.mjs",
+    "test:coverage": "node --test --experimental-test-coverage tests/unit.test.mjs",
+    "test:all": "npm run test && npm run test:audit",
+    "demo:isolated": "node scripts/run-isolated-demo.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

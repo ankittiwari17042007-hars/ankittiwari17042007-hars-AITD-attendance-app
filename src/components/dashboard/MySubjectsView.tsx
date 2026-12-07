@@ -146,9 +146,9 @@ export const MySubjectsView: React.FC<MySubjectsViewProps> = ({ onTakeAttendance
 
       {subjectCards.length === 0 ? (
         <div className="bg-slate-900/50 border border-dashed border-slate-800 rounded-2xl p-12 text-center">
-          <BookOpen className="w-10 h-10 text-slate-600 mx-auto mb-3" />
+          <BookOpen className="w-10 h-10 text-slate-400 mx-auto mb-3" />
           <p className="text-sm font-semibold text-slate-300">No subjects assigned yet</p>
-          <p className="text-xs text-slate-500 mt-1">
+          <p className="text-xs text-slate-400 mt-1">
             Contact your HOD to map subjects and timetable slots to your account.
           </p>
         </div>
@@ -187,7 +187,7 @@ export const MySubjectsView: React.FC<MySubjectsViewProps> = ({ onTakeAttendance
 
                 {(card.period || card.time) && (
                   <div className="text-xs text-slate-400 flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5 text-slate-500" />
+                    <Clock className="w-3.5 h-3.5 text-slate-400" />
                     <span>
                       {card.period || ''}
                       {card.period && card.time ? ' • ' : ''}
@@ -198,7 +198,7 @@ export const MySubjectsView: React.FC<MySubjectsViewProps> = ({ onTakeAttendance
               </div>
 
               {onTakeAttendance && (
-                <button
+                <button type="button"
                   onClick={() => onTakeAttendance(card.className, card.section === 'All' ? undefined : card.section, card.name)}
                   className="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors"
                 >

@@ -97,7 +97,7 @@ const ReadOnlyGlobalStudentDirectory: React.FC = () => {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search College ID, Roll No, Name, Branch..."
-              className="w-full pl-10 pr-4 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full pl-10 pr-4 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
@@ -159,7 +159,7 @@ const ReadOnlyGlobalStudentDirectory: React.FC = () => {
               <Users className="w-6 h-6" />
             </div>
             <h3 className="text-sm font-semibold text-slate-200">No Linked Students Found</h3>
-            <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
+            <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
               No students are currently enrolled in your assigned classes in the Global Student Database.
             </p>
           </div>
@@ -169,17 +169,17 @@ const ReadOnlyGlobalStudentDirectory: React.FC = () => {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm text-slate-300">
+            <table aria-label="Linked student profiles" className="w-full text-left text-sm text-slate-300">
               <thead className="bg-slate-950 text-xs uppercase tracking-wider text-slate-400 border-b border-slate-800">
                 <tr>
-                  <th className="py-3 px-4 font-semibold">College ID</th>
-                  <th className="py-3 px-4 font-semibold">Roll Number</th>
-                  <th className="py-3 px-4 font-semibold">Student Name</th>
-                  <th className="py-3 px-4 font-semibold">Branch / Sem</th>
-                  <th className="py-3 px-4 font-semibold">Class</th>
-                  <th className="py-3 px-4 font-semibold">Section</th>
-                  <th className="py-3 px-4 font-semibold">Status</th>
-                  <th className="py-3 px-4 font-semibold">Enrolled</th>
+                  <th scope="col" className="py-3 px-4 font-semibold">College ID</th>
+                  <th scope="col" className="py-3 px-4 font-semibold">Roll Number</th>
+                  <th scope="col" className="py-3 px-4 font-semibold">Student Name</th>
+                  <th scope="col" className="py-3 px-4 font-semibold">Branch / Sem</th>
+                  <th scope="col" className="py-3 px-4 font-semibold">Class</th>
+                  <th scope="col" className="py-3 px-4 font-semibold">Section</th>
+                  <th scope="col" className="py-3 px-4 font-semibold">Status</th>
+                  <th scope="col" className="py-3 px-4 font-semibold">Enrolled</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/80">
@@ -199,7 +199,7 @@ const ReadOnlyGlobalStudentDirectory: React.FC = () => {
                     <td className="py-3.5 px-4 text-xs text-slate-300">
                       <span>{std.branch || std.className}</span>
                       {std.semester ? (
-                        <span className="text-slate-500"> · {std.semester}</span>
+                        <span className="text-slate-400"> · {std.semester}</span>
                       ) : null}
                     </td>
                     <td className="py-3.5 px-4 text-slate-300">{std.className}</td>

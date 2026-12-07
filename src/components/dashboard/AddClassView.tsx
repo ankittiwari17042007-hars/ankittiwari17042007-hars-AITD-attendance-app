@@ -193,7 +193,7 @@ export const AddClassView: React.FC<AddClassViewProps> = ({ onClassAdded }) => {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g. CSE"
-                className="w-full px-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full px-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
 
@@ -211,7 +211,7 @@ export const AddClassView: React.FC<AddClassViewProps> = ({ onClassAdded }) => {
                 value={section}
                 onChange={(e) => setSection(e.target.value)}
                 placeholder="e.g. A, B, or C"
-                className="w-full px-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 uppercase"
+                className="w-full px-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 uppercase"
               />
             </div>
 
@@ -257,20 +257,20 @@ export const AddClassView: React.FC<AddClassViewProps> = ({ onClassAdded }) => {
           <div className="py-12 text-center border border-dashed border-slate-800 rounded-xl bg-slate-950/40">
             <Layers className="w-6 h-6 text-slate-400 mx-auto mb-3" />
             <h3 className="text-sm font-semibold text-slate-200">No Classes Added</h3>
-            <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
+            <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
               Create your first academic class and section using the form above.
             </p>
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm text-slate-300">
+            <table aria-label="Configured academic classes" className="w-full text-left text-sm text-slate-300">
               <thead className="bg-slate-950 text-xs uppercase tracking-wider text-slate-400 border-b border-slate-800">
                 <tr>
-                  <th className="py-3 px-4 font-semibold">Class Name</th>
-                  <th className="py-3 px-4 font-semibold">Section</th>
-                  <th className="py-3 px-4 font-semibold">Semester</th>
-                  <th className="py-3 px-4 font-semibold">Created Date</th>
-                  <th className="py-3 px-4 font-semibold text-right">Action</th>
+                  <th scope="col" className="py-3 px-4 font-semibold">Class Name</th>
+                  <th scope="col" className="py-3 px-4 font-semibold">Section</th>
+                  <th scope="col" className="py-3 px-4 font-semibold">Semester</th>
+                  <th scope="col" className="py-3 px-4 font-semibold">Created Date</th>
+                  <th scope="col" className="py-3 px-4 font-semibold text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/80">
@@ -356,7 +356,7 @@ export const AddClassView: React.FC<AddClassViewProps> = ({ onClassAdded }) => {
                             >
                               <Pencil className="w-4 h-4" />
                             </button>
-                            <button
+                            <button type="button"
                               id={`delete-class-${cls.id}`}
                               onClick={() => handleDeleteClick(cls.id, cls.name, cls.section)}
                               className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"

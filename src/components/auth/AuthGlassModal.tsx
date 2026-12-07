@@ -652,7 +652,7 @@ export const AuthGlassModal: React.FC<AuthGlassModalProps> = ({
                             ? 'faculty@aitd.ac.in or AITD-FAC-104'
                             : 'hod.cse@aitd.ac.in or AITD-HOD-01'
                         }
-                        className={`w-full pl-10 pr-4 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+                        className={`w-full pl-10 pr-4 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
                           role === 'student' ? 'font-mono uppercase' : ''
                         }`}
                       />
@@ -690,7 +690,7 @@ export const AuthGlassModal: React.FC<AuthGlassModalProps> = ({
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         placeholder="Enter your password"
-                        className="w-full pl-10 pr-10 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full pl-10 pr-10 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                       />
                       <button
                         type="button"
@@ -793,7 +793,7 @@ export const AuthGlassModal: React.FC<AuthGlassModalProps> = ({
                         value={hodName}
                         onChange={(e) => setHodName(e.target.value)}
                         placeholder="Prof. A. K. Verma"
-                        className="w-full pl-10 pr-4 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full pl-10 pr-4 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                       />
                     </div>
                   </div>
@@ -812,7 +812,7 @@ export const AuthGlassModal: React.FC<AuthGlassModalProps> = ({
                           value={hodEmail}
                           onChange={(e) => setHodEmail(e.target.value)}
                           placeholder="hod.cse@aitd.ac.in"
-                          className="w-full pl-10 pr-3.5 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                          className="w-full pl-10 pr-3.5 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         />
                       </div>
                     </div>
@@ -830,7 +830,7 @@ export const AuthGlassModal: React.FC<AuthGlassModalProps> = ({
                           value={hodMobile}
                           onChange={(e) => setHodMobile(e.target.value)}
                           placeholder="+91 9876543210"
-                          className="w-full pl-10 pr-3.5 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                          className="w-full pl-10 pr-3.5 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         />
                       </div>
                     </div>
@@ -850,7 +850,7 @@ export const AuthGlassModal: React.FC<AuthGlassModalProps> = ({
                           value={hodDept}
                           onChange={(e) => setHodDept(e.target.value)}
                           placeholder="Computer Science & Engineering"
-                          className="w-full pl-10 pr-3.5 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                          className="w-full pl-10 pr-3.5 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         />
                       </div>
                     </div>
@@ -868,7 +868,7 @@ export const AuthGlassModal: React.FC<AuthGlassModalProps> = ({
                           value={hodEmployeeId}
                           onChange={(e) => setHodEmployeeId(e.target.value)}
                           placeholder="AITD-HOD-01"
-                          className="w-full pl-10 pr-3.5 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white placeholder-slate-500 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                          className="w-full pl-10 pr-3.5 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white placeholder-slate-400 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         />
                       </div>
                     </div>
@@ -888,7 +888,7 @@ export const AuthGlassModal: React.FC<AuthGlassModalProps> = ({
                           value={hodPassword}
                           onChange={(e) => setHodPassword(e.target.value)}
                           placeholder="Min 6 characters"
-                          className="w-full pl-3.5 pr-9 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                          className="w-full pl-3.5 pr-9 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         />
                         <button
                           type="button"
@@ -913,7 +913,7 @@ export const AuthGlassModal: React.FC<AuthGlassModalProps> = ({
                           value={hodConfirmPassword}
                           onChange={(e) => setHodConfirmPassword(e.target.value)}
                           placeholder="Re-enter password"
-                          className="w-full pl-3.5 pr-9 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                          className="w-full pl-3.5 pr-9 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         />
                         <button
                           type="button"
@@ -941,7 +941,7 @@ export const AuthGlassModal: React.FC<AuthGlassModalProps> = ({
                           value={hodSetupSecret}
                           onChange={(e) => setHodSetupSecret(e.target.value)}
                           placeholder="Enter server HOD_BOOTSTRAP_SECRET"
-                          className="w-full pl-10 pr-4 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white placeholder-slate-500 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                          className="w-full pl-10 pr-4 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white placeholder-slate-400 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         />
                       </div>
                       {hodStatus && !hodStatus.bootstrapSecretConfigured && (
@@ -964,7 +964,7 @@ export const AuthGlassModal: React.FC<AuthGlassModalProps> = ({
                           value={hodInviteCode}
                           onChange={(e) => setHodInviteCode(e.target.value)}
                           placeholder="AITD-HOD-..."
-                          className="w-full pl-10 pr-4 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white placeholder-slate-500 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                          className="w-full pl-10 pr-4 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white placeholder-slate-400 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         />
                       </div>
                       <p className="text-[11px] text-slate-400 mt-1">
@@ -1029,7 +1029,7 @@ export const AuthGlassModal: React.FC<AuthGlassModalProps> = ({
                             value={studentForgotEmail}
                             onChange={(e) => setStudentForgotEmail(e.target.value)}
                             placeholder="student@aitd.ac.in"
-                            className="w-full pl-10 pr-4 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            className="w-full pl-10 pr-4 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                           />
                         </div>
                       </div>
@@ -1049,7 +1049,7 @@ export const AuthGlassModal: React.FC<AuthGlassModalProps> = ({
                             value={studentForgotDetails}
                             onChange={(e) => setStudentForgotDetails(e.target.value)}
                             placeholder="26-CS-024 or Roll No. 024"
-                            className="w-full pl-10 pr-4 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white placeholder-slate-500 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            className="w-full pl-10 pr-4 py-2.5 bg-slate-950/80 border border-white/15 rounded-xl text-white placeholder-slate-400 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
                           />
                         </div>
                         <p className="text-[11px] text-slate-400 mt-1">

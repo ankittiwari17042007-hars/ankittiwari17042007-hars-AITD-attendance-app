@@ -492,7 +492,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
               <>
                 <p>No classes available in the system yet.</p>
                 {onNavigateToAddClass && (
-                  <button
+                  <button type="button"
                     onClick={onNavigateToAddClass}
                     className="mt-3 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold cursor-pointer"
                   >
@@ -556,7 +556,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                   placeholder="Enter Subject Name..."
                   value={selectedSubject}
                   onChange={(e) => setSelectedSubject(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white text-sm placeholder:text-slate-500"
+                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white text-sm placeholder:text-slate-400"
                   list="attendance-standard-subjects"
                 />
                 <datalist id="attendance-standard-subjects">
@@ -697,22 +697,22 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
               <h3 className="text-sm font-semibold text-slate-200">
                 No Students Found in {selectedClass} {selectedSection ? `Section ${selectedSection}` : ''}
               </h3>
-              <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+              <p className="text-xs text-slate-400 mt-1 max-w-md mx-auto">
                 Students from the Global Student Database load automatically when their Branch/Class and Section match your selection.
               </p>
             </div>
           ) : (
             <>
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm text-slate-300">
+                <table aria-label="Class attendance marking sheet" className="w-full text-left text-sm text-slate-300">
                   <thead className="bg-slate-950 text-xs uppercase tracking-wider text-slate-400 border-b border-slate-800">
                     <tr>
-                      <th className="py-3 px-4 font-semibold w-16 text-center">Select</th>
-                      <th className="py-3 px-4 font-semibold">College ID</th>
-                      <th className="py-3 px-4 font-semibold">Student Name</th>
-                      <th className="py-3 px-4 font-semibold w-24">Roll No.</th>
-                      <th className="py-3 px-4 font-semibold w-24">Section</th>
-                      <th className="py-3 px-4 font-semibold w-40 text-center">Status</th>
+                      <th scope="col" className="py-3 px-4 font-semibold w-16 text-center">Select</th>
+                      <th scope="col" className="py-3 px-4 font-semibold">College ID</th>
+                      <th scope="col" className="py-3 px-4 font-semibold">Student Name</th>
+                      <th scope="col" className="py-3 px-4 font-semibold w-24">Roll No.</th>
+                      <th scope="col" className="py-3 px-4 font-semibold w-24">Section</th>
+                      <th scope="col" className="py-3 px-4 font-semibold w-40 text-center">Status</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/80">
@@ -859,22 +859,22 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
             <div className="bg-slate-950/80 rounded-xl border border-slate-800 p-4 space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
-                  <span className="text-slate-400 uppercase text-[10px] font-semibold block">Subject</span>
+                  <span className="text-slate-400 uppercase text-[11px] font-semibold block">Subject</span>
                   <span className="font-bold text-indigo-300 text-sm mt-0.5 block truncate">{currentSubjectName}</span>
                 </div>
                 <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
-                  <span className="text-slate-400 uppercase text-[10px] font-semibold block">Class &amp; Section</span>
+                  <span className="text-slate-400 uppercase text-[11px] font-semibold block">Class &amp; Section</span>
                   <span className="font-bold text-slate-200 text-sm mt-0.5 block truncate">
                     {selectedClass} {selectedSection ? `(Section ${selectedSection})` : ''}
                   </span>
                 </div>
                 <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 sm:col-span-2 flex items-center justify-between">
                   <div>
-                    <span className="text-slate-400 uppercase text-[10px] font-semibold block">Date</span>
+                    <span className="text-slate-400 uppercase text-[11px] font-semibold block">Date</span>
                     <span className="font-mono font-semibold text-slate-200 text-sm">{selectedDate}</span>
                   </div>
                   <div className="text-right">
-                    <span className="text-slate-400 uppercase text-[10px] font-semibold block">Lecture · Semester</span>
+                    <span className="text-slate-400 uppercase text-[11px] font-semibold block">Lecture · Semester</span>
                     <span className="font-semibold text-slate-300 text-sm">{lectureNumber} · {selectedSemester}</span>
                   </div>
                 </div>

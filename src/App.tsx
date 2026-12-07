@@ -7,7 +7,7 @@ import {
 } from './utils/storage';
 import { PublicNavbar } from './components/public/PublicNavbar';
 import { HeroSlider } from './components/public/HeroSlider';
-import { PublicSections } from './components/public/PublicSections';
+import { PublicSections, PublicFooter } from './components/public/PublicSections';
 
 const AuthGlassModal = lazy(() =>
   import('./components/auth/AuthGlassModal').then((m) => ({ default: m.AuthGlassModal }))
@@ -116,6 +116,7 @@ export default function App() {
             <HeroSlider onOpenLogin={handleOpenLogin} />
             <PublicSections />
           </main>
+          <PublicFooter onOpenLogin={handleOpenLogin} />
 
           {isAuthModalOpen && (
             <Suspense fallback={null}>

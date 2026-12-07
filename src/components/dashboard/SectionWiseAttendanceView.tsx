@@ -158,7 +158,7 @@ export const SectionWiseAttendanceView: React.FC = () => {
                   value={searchFilter}
                   onChange={(e) => setSearchFilter(e.target.value)}
                   placeholder="Filter name or roll..."
-                  className="w-full pl-10 pr-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full pl-10 pr-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
             </div>
@@ -255,16 +255,16 @@ export const SectionWiseAttendanceView: React.FC = () => {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm text-slate-300">
+              <table aria-label="Section-wise attendance summary" className="w-full text-left text-sm text-slate-300">
                 <thead className="bg-slate-950 text-xs uppercase tracking-wider text-slate-400 border-b border-slate-800">
                   <tr>
-                    <th className="py-3 px-4 font-semibold">College ID</th>
-                    <th className="py-3 px-4 font-semibold">Roll Number</th>
-                    <th className="py-3 px-4 font-semibold">Student Name</th>
-                    <th className="py-3 px-4 font-semibold text-center">Total Classes</th>
-                    <th className="py-3 px-4 font-semibold text-center">Present</th>
-                    <th className="py-3 px-4 font-semibold text-center">Absent</th>
-                    <th className="py-3 px-4 font-semibold text-right">Attendance %</th>
+                    <th scope="col" className="py-3 px-4 font-semibold">College ID</th>
+                    <th scope="col" className="py-3 px-4 font-semibold">Roll Number</th>
+                    <th scope="col" className="py-3 px-4 font-semibold">Student Name</th>
+                    <th scope="col" className="py-3 px-4 font-semibold text-center">Total Classes</th>
+                    <th scope="col" className="py-3 px-4 font-semibold text-center">Present</th>
+                    <th scope="col" className="py-3 px-4 font-semibold text-center">Absent</th>
+                    <th scope="col" className="py-3 px-4 font-semibold text-right">Attendance %</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/80">
@@ -294,7 +294,7 @@ export const SectionWiseAttendanceView: React.FC = () => {
                         <td className="py-3.5 px-4 text-center font-semibold text-emerald-400">
                           {item.present}
                           {item.medicalGapDays > 0 && (
-                            <span className="ml-1 text-[10px] text-indigo-300 font-normal">
+                            <span className="ml-1 text-[11px] text-indigo-300 font-normal">
                               (+{item.medicalGapDays} Med)
                             </span>
                           )}

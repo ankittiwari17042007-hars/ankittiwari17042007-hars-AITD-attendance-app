@@ -345,7 +345,7 @@ export const MedicalCertificateModal: React.FC<MedicalCertificateModalProps> = (
                 <h2 id="medical-cert-modal-title" className="text-lg sm:text-xl font-bold text-white tracking-tight">
                   Medical Certificate Attendance Increment
                 </h2>
-                <span className="px-2 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 text-[10px] font-bold border border-indigo-500/30 uppercase tracking-wider">
+                <span className="px-2 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 text-[11px] font-bold border border-indigo-500/30 uppercase tracking-wider">
                   Professor Access Only
                 </span>
               </div>
@@ -355,7 +355,7 @@ export const MedicalCertificateModal: React.FC<MedicalCertificateModalProps> = (
             </div>
           </div>
 
-          <button
+          <button type="button"
             id="close-medical-modal-button"
             onClick={onClose}
             className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
@@ -367,7 +367,7 @@ export const MedicalCertificateModal: React.FC<MedicalCertificateModalProps> = (
 
         {/* Tab Selector */}
         <div className="flex border-b border-slate-800 bg-slate-900/90 px-4 sm:px-6 shrink-0">
-          <button
+          <button type="button"
             id="tab-new-medical-form"
             onClick={() => setActiveTab('form')}
             className={`flex items-center space-x-2 py-3 px-4 text-xs font-bold border-b-2 transition-all cursor-pointer ${
@@ -380,7 +380,7 @@ export const MedicalCertificateModal: React.FC<MedicalCertificateModalProps> = (
             <span>New Medical Increment Form</span>
           </button>
 
-          <button
+          <button type="button"
             id="tab-saved-medical-records"
             onClick={() => setActiveTab('list')}
             className={`flex items-center space-x-2 py-3 px-4 text-xs font-bold border-b-2 transition-all cursor-pointer ${
@@ -439,7 +439,7 @@ export const MedicalCertificateModal: React.FC<MedicalCertificateModalProps> = (
                         <p>
                           <span className="font-semibold">Certificate File:</span> {monthlyEligibility.existingRecord.fileName}
                         </p>
-                        <p className="text-amber-400/80 italic text-[10px] mt-1">
+                        <p className="text-amber-400/80 italic text-[11px] mt-1">
                           The limit automatically resets when the next calendar month begins.
                         </p>
                       </div>
@@ -613,7 +613,7 @@ export const MedicalCertificateModal: React.FC<MedicalCertificateModalProps> = (
                     value={remarks}
                     onChange={(e) => setRemarks(e.target.value)}
                     placeholder="e.g. Viral fever - Apollo Clinic Kanpur"
-                    className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white text-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white text-sm placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
               </div>
@@ -743,7 +743,7 @@ export const MedicalCertificateModal: React.FC<MedicalCertificateModalProps> = (
                       <span>Clear History</span>
                     </button>
                   )}
-                  <button
+                  <button type="button"
                     onClick={() => setActiveTab('form')}
                     className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold cursor-pointer"
                   >
@@ -762,25 +762,25 @@ export const MedicalCertificateModal: React.FC<MedicalCertificateModalProps> = (
 
               {savedCertificates.length === 0 ? (
                 <div className="py-12 text-center border border-dashed border-slate-800 rounded-2xl bg-slate-950/40">
-                  <FileText className="w-10 h-10 text-slate-600 mx-auto mb-2" />
+                  <FileText className="w-10 h-10 text-slate-400 mx-auto mb-2" />
                   <p className="text-slate-300 font-semibold text-sm">Increment History is empty</p>
-                  <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+                  <p className="text-xs text-slate-400 mt-1 max-w-md mx-auto">
                     No increment records currently stored. When a professor fills out and submits an increment form, the submitted record will appear here.
                   </p>
                 </div>
               ) : (
                 <div className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/50">
-                  <table className="w-full text-left text-sm text-slate-300">
+                  <table aria-label="Medical certificate requests" className="w-full text-left text-sm text-slate-300">
                     <thead className="bg-slate-950 text-xs uppercase tracking-wider text-slate-400 border-b border-slate-800">
                       <tr>
-                        <th className="py-3 px-4 font-semibold">Student Name</th>
-                        <th className="py-3 px-4 font-semibold">Roll No.</th>
-                        <th className="py-3 px-4 font-semibold">Class & Sec</th>
-                        <th className="py-3 px-4 font-semibold text-center">Gap Days</th>
-                        <th className="py-3 px-4 font-semibold text-center">Status</th>
-                        <th className="py-3 px-4 font-semibold">Submitted On</th>
-                        <th className="py-3 px-4 font-semibold text-center">Certificate</th>
-                        <th className="py-3 px-4 font-semibold text-right">Actions</th>
+                        <th scope="col" className="py-3 px-4 font-semibold">Student Name</th>
+                        <th scope="col" className="py-3 px-4 font-semibold">Roll No.</th>
+                        <th scope="col" className="py-3 px-4 font-semibold">Class & Sec</th>
+                        <th scope="col" className="py-3 px-4 font-semibold text-center">Gap Days</th>
+                        <th scope="col" className="py-3 px-4 font-semibold text-center">Status</th>
+                        <th scope="col" className="py-3 px-4 font-semibold">Submitted On</th>
+                        <th scope="col" className="py-3 px-4 font-semibold text-center">Certificate</th>
+                        <th scope="col" className="py-3 px-4 font-semibold text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-800/80">
@@ -816,7 +816,7 @@ export const MedicalCertificateModal: React.FC<MedicalCertificateModalProps> = (
                           <td className="py-3 px-4 text-xs text-slate-400">{cert.submissionDate}</td>
                           <td className="py-3 px-4 text-center">
                             {/* "View Certificate" Button */}
-                            <button
+                            <button type="button"
                               id={`view-certificate-${cert.id}`}
                               onClick={() => setInspectingCert(cert)}
                               className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 text-xs font-semibold transition-colors cursor-pointer"
@@ -826,7 +826,7 @@ export const MedicalCertificateModal: React.FC<MedicalCertificateModalProps> = (
                             </button>
                           </td>
                           <td className="py-3 px-4 text-right">
-                            <button
+                            <button type="button"
                               onClick={() => handleDeleteCertificate(cert.id, cert.studentName)}
                               title="Delete record"
                               className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
@@ -909,13 +909,13 @@ export const MedicalCertificateModal: React.FC<MedicalCertificateModalProps> = (
                 />
               </div>
 
-              <div className="text-right text-[11px] text-slate-500">
+              <div className="text-right text-[11px] text-slate-400">
                 Submitted on {inspectingCert.submissionDate} • File: {inspectingCert.fileName}
               </div>
             </div>
 
             <div className="p-3 border-t border-slate-800 bg-slate-950/70 flex justify-end">
-              <button
+              <button type="button"
                 onClick={() => setInspectingCert(null)}
                 className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold cursor-pointer"
               >

@@ -333,14 +333,14 @@ export const ManageSubjectsView: React.FC = () => {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm text-slate-300">
+            <table aria-label="Configured academic subjects" className="w-full text-left text-sm text-slate-300">
               <thead className="bg-slate-950 text-xs uppercase tracking-wider text-slate-400 border-b border-slate-800">
                 <tr>
-                  <th className="py-3 px-4">Code</th>
-                  <th className="py-3 px-4">Subject Name</th>
-                  <th className="py-3 px-4">Class / Section</th>
-                  <th className="py-3 px-4">Assigned Teacher</th>
-                  <th className="py-3 px-4 text-right">Action</th>
+                  <th scope="col" className="py-3 px-4">Code</th>
+                  <th scope="col" className="py-3 px-4">Subject Name</th>
+                  <th scope="col" className="py-3 px-4">Class / Section</th>
+                  <th scope="col" className="py-3 px-4">Assigned Teacher</th>
+                  <th scope="col" className="py-3 px-4 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/80">

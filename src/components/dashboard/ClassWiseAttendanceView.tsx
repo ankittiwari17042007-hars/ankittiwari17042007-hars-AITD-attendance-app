@@ -221,7 +221,7 @@ export const ClassWiseAttendanceView: React.FC = () => {
                 value={searchFilter}
                 onChange={(e) => setSearchFilter(e.target.value)}
                 placeholder="ID, roll, name..."
-                className="w-full pl-8 pr-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-500 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full pl-8 pr-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-400 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
           </div>
@@ -321,17 +321,17 @@ export const ClassWiseAttendanceView: React.FC = () => {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm text-slate-300">
+            <table aria-label="Class-wise attendance summary" className="w-full text-left text-sm text-slate-300">
               <thead className="bg-slate-950 text-xs uppercase tracking-wider text-slate-400 border-b border-slate-800">
                 <tr>
-                  <th className="py-3 px-4 font-semibold">College ID</th>
-                  <th className="py-3 px-4 font-semibold">Roll No.</th>
-                  <th className="py-3 px-4 font-semibold">Student Name</th>
-                  <th className="py-3 px-4 font-semibold">Branch</th>
-                  <th className="py-3 px-4 font-semibold">Section</th>
-                  <th className="py-3 px-4 font-semibold text-center">Present / Total</th>
-                  <th className="py-3 px-4 font-semibold text-right">Attendance %</th>
-                  <th className="py-3 px-4 font-semibold text-right">Status</th>
+                  <th scope="col" className="py-3 px-4 font-semibold">College ID</th>
+                  <th scope="col" className="py-3 px-4 font-semibold">Roll No.</th>
+                  <th scope="col" className="py-3 px-4 font-semibold">Student Name</th>
+                  <th scope="col" className="py-3 px-4 font-semibold">Branch</th>
+                  <th scope="col" className="py-3 px-4 font-semibold">Section</th>
+                  <th scope="col" className="py-3 px-4 font-semibold text-center">Present / Total</th>
+                  <th scope="col" className="py-3 px-4 font-semibold text-right">Attendance %</th>
+                  <th scope="col" className="py-3 px-4 font-semibold text-right">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/80">
@@ -356,9 +356,9 @@ export const ClassWiseAttendanceView: React.FC = () => {
                       </td>
                       <td className="py-3 px-4 text-center font-mono text-xs tabular-nums">
                         <span className="text-emerald-400 font-semibold">{item.present}</span>
-                        <span className="text-slate-500"> / {item.totalClasses}</span>
+                        <span className="text-slate-400"> / {item.totalClasses}</span>
                         {item.medicalGapDays > 0 && (
-                          <span className="ml-1 text-[10px] text-indigo-300">
+                          <span className="ml-1 text-[11px] text-indigo-300">
                             (+{item.medicalGapDays})
                           </span>
                         )}

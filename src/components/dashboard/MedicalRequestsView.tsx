@@ -154,7 +154,7 @@ export const MedicalRequestsView: React.FC<MedicalRequestsViewProps> = ({
 
           <div className="flex flex-wrap items-center gap-2.5">
             {onOpenMedicalModal && (
-              <button
+              <button type="button"
                 onClick={onOpenMedicalModal}
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-lg shadow-indigo-600/25 cursor-pointer"
               >
@@ -189,7 +189,7 @@ export const MedicalRequestsView: React.FC<MedicalRequestsViewProps> = ({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mt-5 pt-4 border-t border-slate-800">
           <div className="flex flex-wrap gap-2">
             {(['All', 'Pending', 'Approved', 'Rejected'] as const).map((tab) => (
-              <button
+              <button type="button"
                 key={tab}
                 onClick={() => setStatusFilter(tab)}
                 className={`px-3.5 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
@@ -205,14 +205,14 @@ export const MedicalRequestsView: React.FC<MedicalRequestsViewProps> = ({
           </div>
 
           <div className="relative w-full sm:w-72">
-            <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               aria-label="Search medical requests by student, roll number, or class"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search student, roll, class..."
-              className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
         </div>
@@ -238,9 +238,9 @@ export const MedicalRequestsView: React.FC<MedicalRequestsViewProps> = ({
       {/* Requests List */}
       {filteredRecords.length === 0 ? (
         <div className="bg-slate-900/50 border border-dashed border-slate-800 rounded-2xl p-12 text-center">
-          <FileText className="w-10 h-10 text-slate-600 mx-auto mb-3" />
+          <FileText className="w-10 h-10 text-slate-400 mx-auto mb-3" />
           <p className="text-sm font-semibold text-slate-300">No medical or leave requests found</p>
-          <p className="text-xs text-slate-500 mt-1">
+          <p className="text-xs text-slate-400 mt-1">
             {statusFilter === 'Pending'
               ? 'All pending student medical requests have been reviewed.'
               : 'Submitted student leave requests and approved increments will appear here.'}
@@ -295,7 +295,7 @@ export const MedicalRequestsView: React.FC<MedicalRequestsViewProps> = ({
                     </span>
                     {(rec.fromDate || rec.toDate) && (
                       <span className="inline-flex items-center gap-1">
-                        <Calendar className="w-3.5 h-3.5 text-slate-500" />
+                        <Calendar className="w-3.5 h-3.5 text-slate-400" />
                         {rec.fromDate || '—'} to {rec.toDate || '—'}
                       </span>
                     )}
@@ -307,7 +307,7 @@ export const MedicalRequestsView: React.FC<MedicalRequestsViewProps> = ({
 
                   {rec.reviewNote && (
                     <div className="text-xs text-slate-300 bg-slate-950/70 border border-slate-800 rounded-lg px-3 py-1.5 inline-block">
-                      <span className="text-slate-500 font-semibold">Review Note: </span>
+                      <span className="text-slate-400 font-semibold">Review Note: </span>
                       {rec.reviewNote}
                       {rec.reviewedByName ? ` — ${rec.reviewedByName}` : ''}
                     </div>
@@ -318,7 +318,7 @@ export const MedicalRequestsView: React.FC<MedicalRequestsViewProps> = ({
                 <div className="flex flex-col sm:flex-row lg:flex-col items-stretch sm:items-center lg:items-end gap-2.5 shrink-0">
                   <div className="flex items-center gap-2">
                     {rec.certificateImage && (
-                      <button
+                      <button type="button"
                         onClick={() => setInspectingCert(rec)}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 text-xs font-semibold cursor-pointer"
                       >
@@ -328,7 +328,7 @@ export const MedicalRequestsView: React.FC<MedicalRequestsViewProps> = ({
                     )}
 
                     {role === 'hod' && (
-                      <button
+                      <button type="button"
                         onClick={() => handleDelete(rec.id, rec.studentName)}
                         title="Delete record"
                         className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 border border-slate-800 cursor-pointer"
@@ -348,10 +348,10 @@ export const MedicalRequestsView: React.FC<MedicalRequestsViewProps> = ({
                           setReviewNotes((prev) => ({ ...prev, [rec.id]: e.target.value }))
                         }
                         placeholder="Optional review note..."
-                        className="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 sm:w-44"
+                        className="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 sm:w-44"
                       />
                       <div className="flex items-center gap-2">
-                        <button
+                        <button type="button"
                           disabled={processingId === rec.id}
                           onClick={() => handleReview(rec.id, 'Approved')}
                           className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
@@ -359,7 +359,7 @@ export const MedicalRequestsView: React.FC<MedicalRequestsViewProps> = ({
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           <span>Approve</span>
                         </button>
-                        <button
+                        <button type="button"
                           disabled={processingId === rec.id}
                           onClick={() => handleReview(rec.id, 'Rejected')}
                           className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg bg-rose-600/80 hover:bg-rose-500 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
@@ -424,7 +424,7 @@ export const MedicalRequestsView: React.FC<MedicalRequestsViewProps> = ({
               )}
             </div>
             <div className="p-3 border-t border-slate-800 bg-slate-950/60 flex justify-end">
-              <button
+              <button type="button"
                 onClick={() => setInspectingCert(null)}
                 className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold cursor-pointer"
               >

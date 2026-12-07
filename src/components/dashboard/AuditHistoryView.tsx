@@ -59,7 +59,7 @@ export const AuditHistoryView: React.FC = () => {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search actor, target student/class, or action..."
-            className="w-full pl-9 pr-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-full pl-9 pr-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
         </div>
         <select
@@ -89,15 +89,15 @@ export const AuditHistoryView: React.FC = () => {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-300">
+            <table aria-label="System security and attendance audit log" className="w-full text-left text-xs text-slate-300">
               <thead className="bg-slate-950 uppercase tracking-wider text-slate-400 border-b border-slate-800">
                 <tr>
-                  <th className="py-3 px-4">Timestamp</th>
-                  <th className="py-3 px-4">Modified By</th>
-                  <th className="py-3 px-4">Action</th>
-                  <th className="py-3 px-4">Target</th>
-                  <th className="py-3 px-4">Previous</th>
-                  <th className="py-3 px-4">Updated</th>
+                  <th scope="col" className="py-3 px-4">Timestamp</th>
+                  <th scope="col" className="py-3 px-4">Modified By</th>
+                  <th scope="col" className="py-3 px-4">Action</th>
+                  <th scope="col" className="py-3 px-4">Target</th>
+                  <th scope="col" className="py-3 px-4">Previous</th>
+                  <th scope="col" className="py-3 px-4">Updated</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/80">
@@ -108,7 +108,7 @@ export const AuditHistoryView: React.FC = () => {
                     </td>
                     <td className="py-3 px-4">
                       <span className="font-semibold text-white block">{log.actorName}</span>
-                      <span className="text-[10px] uppercase font-mono text-indigo-300">{log.actorRole}</span>
+                      <span className="text-[11px] uppercase font-mono text-indigo-300">{log.actorRole}</span>
                     </td>
                     <td className="py-3 px-4 font-medium text-slate-200">{log.action}</td>
                     <td className="py-3 px-4 text-slate-300">{log.targetLabel}</td>

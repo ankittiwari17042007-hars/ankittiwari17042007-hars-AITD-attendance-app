@@ -7,6 +7,10 @@
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
   }
 
+  html {
+    scroll-padding-top: 5rem;
+  }
+
   body {
     font-family: var(--font-sans);
     background-color: #020617;
@@ -22,9 +26,17 @@
     font-family: var(--font-mono);
   }
 
-  :where(a, button, input, select, textarea, [tabindex]):focus-visible {
-    outline: 2px solid #818cf8;
+  :where(a, button, input, select, textarea, summary, [role="button"], [tabindex]:not([tabindex="-1"])):focus-visible {
+    outline: 2px solid #a5b4fc;
     outline-offset: 2px;
+    box-shadow: 0 0 0 4px rgba(15, 23, 42, 0.85);
+  }
+
+  @media (forced-colors: active) {
+    :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+      outline: 2px solid Highlight;
+      outline-offset: 2px;
+    }
   }
 }
 

@@ -212,7 +212,7 @@ export const CorrectionRequestsView: React.FC = () => {
 
           <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-900 border border-slate-800">
             {(['all', 'Pending', 'Approved', 'Rejected'] as const).map((tab) => (
-              <button
+              <button type="button"
                 key={tab}
                 onClick={() => setStatusFilter(tab)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
@@ -432,7 +432,7 @@ export const CorrectionRequestsView: React.FC = () => {
                         <span className="font-mono text-xs text-indigo-300">(Roll {req.rollNumber})</span>
                       </h3>
                       {req.requestedByRole && (
-                        <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700 text-[10px] font-semibold uppercase">
+                        <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700 text-[11px] font-semibold uppercase">
                           By {req.requestedByRole}
                           {req.requestedByName ? `: ${req.requestedByName}` : ''}
                         </span>
@@ -491,14 +491,14 @@ export const CorrectionRequestsView: React.FC = () => {
                         className="flex-1 px-3.5 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
                       />
                       <div className="flex items-center gap-2">
-                        <button
+                        <button type="button"
                           onClick={() => handleDecision(req.id, 'Approved')}
                           className="inline-flex items-center space-x-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           <span>Approve</span>
                         </button>
-                        <button
+                        <button type="button"
                           onClick={() => handleDecision(req.id, 'Rejected')}
                           className="inline-flex items-center space-x-1.5 px-4 py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/30 text-xs font-semibold cursor-pointer"
                         >

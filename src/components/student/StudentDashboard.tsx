@@ -529,7 +529,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
       <header className="sticky top-0 z-40 bg-slate-900/95 backdrop-blur-md border-b border-slate-800">
         <div className="px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
           <div className="flex items-center space-x-2 sm:space-x-3 min-w-0 flex-1">
-            <button
+            <button type="button"
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
               className="lg:hidden p-1.5 sm:p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 shrink-0"
               aria-label="Toggle Menu"
@@ -555,7 +555,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
           <div className="flex items-center space-x-1 sm:space-x-3 shrink-0">
             {/* Notifications Bell */}
             <div className="relative">
-              <button
+              <button type="button"
                 id="student-notifications-btn"
                 onClick={() => setIsNotifOpen(!isNotifOpen)}
                 className="relative p-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
@@ -563,7 +563,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
               >
                 <Bell className="w-5 h-5" />
                 {unreadNotifs > 0 && (
-                  <span className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                  <span className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-rose-500 text-white text-[11px] font-bold flex items-center justify-center tabular-nums">
                     {unreadNotifs}
                   </span>
                 )}
@@ -574,7 +574,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                   <div className="flex items-center justify-between pb-2 border-b border-slate-800">
                     <h3 className="text-xs font-bold uppercase tracking-wider text-white">Notifications</h3>
                     {unreadNotifs > 0 && (
-                      <button
+                      <button type="button"
                         onClick={() => {
                           markAllNotificationsReadAsync();
                           loadData();
@@ -587,7 +587,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                   </div>
                   <div className="mt-2 max-h-64 overflow-y-auto space-y-2">
                     {(dashboard?.notifications || []).length === 0 ? (
-                      <p className="text-xs text-slate-500 py-4 text-center">No notifications yet.</p>
+                      <p className="text-xs text-slate-400 py-4 text-center">No notifications yet.</p>
                     ) : (
                       (dashboard?.notifications || []).slice(0, 10).map((n) => (
                         <div
@@ -621,7 +621,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
               </p>
             </div>
 
-            <button
+            <button type="button"
               onClick={onGoHome}
               title="Public Portal"
               className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
@@ -629,7 +629,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
               <Home className="w-5 h-5" />
             </button>
 
-            <button
+            <button type="button"
               id="student-logout-btn"
               onClick={onLogout}
               className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 text-xs font-semibold cursor-pointer"
@@ -647,14 +647,16 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
           <div className="p-4 border-b border-slate-800">
             <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Student Menu</p>
           </div>
-          <nav className="flex-1 p-3 space-y-1">
+          <nav aria-label="Student portal navigation" className="flex-1 p-3 space-y-1">
             {navItems.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
               return (
                 <button
                   key={item.id}
+                  type="button"
                   id={`student-nav-${item.id}`}
+                  aria-current={isActive ? 'page' : undefined}
                   onClick={() => setActiveTab(item.id)}
                   className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer text-left ${
                     isActive
@@ -695,13 +697,15 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                   <X className="w-5 h-5" />
                 </button>
               </div>
-              <nav className="flex-1 p-3 space-y-1">
+              <nav aria-label="Mobile student portal navigation" className="flex-1 p-3 space-y-1">
                 {navItems.map((item) => {
                   const Icon = item.icon;
                   const isActive = activeTab === item.id;
                   return (
                     <button
                       key={item.id}
+                      type="button"
+                      aria-current={isActive ? 'page' : undefined}
                       onClick={() => {
                         setActiveTab(item.id);
                         setIsMobileMenuOpen(false);
@@ -759,7 +763,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                         <div className="space-y-1.5">
                           <div className="flex flex-wrap items-center gap-2">
                             <span
-                              className={`px-2 py-0.5 rounded text-[10px] font-extrabold uppercase tracking-wider ${
+                              className={`px-2 py-0.5 rounded text-[11px] font-extrabold uppercase tracking-wider ${
                                 lowAttendanceSummary.isCritical
                                   ? 'bg-rose-500/25 text-rose-200 border border-rose-400/40'
                                   : 'bg-amber-500/25 text-amber-200 border border-amber-400/40'
@@ -939,14 +943,14 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                           <span className="font-display text-3xl font-extrabold text-white tabular-nums mt-2">
                             {dashboard.overall.totalClasses}
                           </span>
-                          <span className="text-[11px] text-slate-500 mt-1">Lectures conducted</span>
+                          <span className="text-[11px] text-slate-400 mt-1">Lectures conducted</span>
                         </div>
                         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between">
                           <span className="text-xs text-emerald-400 font-medium">Present</span>
                           <span className="font-display text-3xl font-extrabold text-emerald-400 tabular-nums mt-2">
                             {dashboard.overall.present}
                           </span>
-                          <span className="text-[11px] text-slate-500 mt-1">
+                          <span className="text-[11px] text-slate-400 mt-1">
                             {dashboard.overall.medicalGapDays > 0
                               ? `Includes +${dashboard.overall.medicalGapDays} Med`
                               : 'Attended lectures'}
@@ -957,7 +961,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                           <span className="font-display text-3xl font-extrabold text-rose-400 tabular-nums mt-2">
                             {dashboard.overall.absent}
                           </span>
-                          <span className="text-[11px] text-slate-500 mt-1">Missed lectures</span>
+                          <span className="text-[11px] text-slate-400 mt-1">Missed lectures</span>
                         </div>
                         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between">
                           <span className="text-xs text-indigo-400 font-medium">Target 75%</span>
@@ -966,7 +970,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                               ? 'Met'
                               : `+${dashboard.overall.classesNeededFor75}`}
                           </span>
-                          <span className="text-[11px] text-slate-500 mt-1">
+                          <span className="text-[11px] text-slate-400 mt-1">
                             {dashboard.overall.percentage >= 75
                               ? `Can skip up to ${dashboard.overall.safeSkipCount}`
                               : 'Classes needed'}
@@ -1022,15 +1026,15 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                           </div>
                         ) : (
                           <div className="overflow-x-auto">
-                            <table className="w-full text-left text-sm">
+                            <table aria-label="Subject-wise attendance overview" className="w-full text-left text-sm">
                               <thead className="bg-slate-950 text-xs uppercase text-slate-400 border-b border-slate-800">
                                 <tr>
-                                  <th className="py-3 px-3">Subject</th>
-                                  <th className="py-3 px-3 text-center">Total Classes</th>
-                                  <th className="py-3 px-3 text-center">Present</th>
-                                  <th className="py-3 px-3 text-center">Absent</th>
-                                  <th className="py-3 px-3 text-right">Attendance %</th>
-                                  <th className="py-3 px-3 text-right">Status</th>
+                                  <th scope="col" className="py-3 px-3">Subject</th>
+                                  <th scope="col" className="py-3 px-3 text-center">Total Classes</th>
+                                  <th scope="col" className="py-3 px-3 text-center">Present</th>
+                                  <th scope="col" className="py-3 px-3 text-center">Absent</th>
+                                  <th scope="col" className="py-3 px-3 text-right">Attendance %</th>
+                                  <th scope="col" className="py-3 px-3 text-right">Status</th>
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-slate-800/80">
@@ -1362,15 +1366,15 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                           </div>
                         ) : (
                           <div className="overflow-x-auto">
-                            <table className="w-full text-left text-sm">
+                            <table aria-label="Detailed subject attendance breakdown" className="w-full text-left text-sm">
                               <thead className="bg-slate-950 text-xs uppercase text-slate-400 border-b border-slate-800">
                                 <tr>
-                                  <th className="py-3 px-3">Subject</th>
-                                  <th className="py-3 px-3 text-center">Total</th>
-                                  <th className="py-3 px-3 text-center">Present</th>
-                                  <th className="py-3 px-3 text-center">Absent</th>
-                                  <th className="py-3 px-3 text-right">%</th>
-                                  <th className="py-3 px-3 text-right">Status</th>
+                                  <th scope="col" className="py-3 px-3">Subject</th>
+                                  <th scope="col" className="py-3 px-3 text-center">Total</th>
+                                  <th scope="col" className="py-3 px-3 text-center">Present</th>
+                                  <th scope="col" className="py-3 px-3 text-center">Absent</th>
+                                  <th scope="col" className="py-3 px-3 text-right">%</th>
+                                  <th scope="col" className="py-3 px-3 text-right">Status</th>
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-slate-800/80">
@@ -1557,7 +1561,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                                   ? 'bg-indigo-600 border-indigo-500 text-white'
                                   : hasData
                                   ? 'bg-slate-950 border-slate-700 text-slate-200 hover:border-indigo-500/60'
-                                  : 'bg-slate-950/60 border-slate-800/80 text-slate-500 hover:text-slate-300'
+                                  : 'bg-slate-950/60 border-slate-800/80 text-slate-400 hover:text-slate-300'
                               }`}
                             >
                               {sem.replace('Semester ', 'Sem ')}
@@ -1646,15 +1650,15 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                         </div>
                       ) : (
                         <div className="overflow-x-auto">
-                          <table className="w-full text-left text-sm">
+                          <table aria-label="Selected semester subject attendance" className="w-full text-left text-sm">
                             <thead className="bg-slate-950 text-xs uppercase text-slate-400 border-b border-slate-800">
                               <tr>
-                                <th className="py-3 px-4">Subject</th>
-                                <th className="py-3 px-4 text-center">Total</th>
-                                <th className="py-3 px-4 text-center">Present</th>
-                                <th className="py-3 px-4 text-center">Absent</th>
-                                <th className="py-3 px-4 text-right">Attendance %</th>
-                                <th className="py-3 px-4 text-right">Status</th>
+                                <th scope="col" className="py-3 px-4">Subject</th>
+                                <th scope="col" className="py-3 px-4 text-center">Total</th>
+                                <th scope="col" className="py-3 px-4 text-center">Present</th>
+                                <th scope="col" className="py-3 px-4 text-center">Absent</th>
+                                <th scope="col" className="py-3 px-4 text-right">Attendance %</th>
+                                <th scope="col" className="py-3 px-4 text-right">Status</th>
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-800/80">
@@ -1694,14 +1698,14 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                         </div>
                       ) : (
                         <div className="overflow-x-auto">
-                          <table className="w-full text-left text-sm">
+                          <table aria-label="Date-wise lecture attendance log" className="w-full text-left text-sm">
                             <thead className="bg-slate-950 text-xs uppercase text-slate-400 border-b border-slate-800">
                               <tr>
-                                <th className="py-3 px-4">Date</th>
-                                <th className="py-3 px-4">Subject</th>
-                                <th className="py-3 px-4">Period</th>
-                                <th className="py-3 px-4">Faculty / Semester</th>
-                                <th className="py-3 px-4 text-right">Status</th>
+                                <th scope="col" className="py-3 px-4">Date</th>
+                                <th scope="col" className="py-3 px-4">Subject</th>
+                                <th scope="col" className="py-3 px-4">Period</th>
+                                <th scope="col" className="py-3 px-4">Faculty / Semester</th>
+                                <th scope="col" className="py-3 px-4 text-right">Status</th>
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-800/80">
@@ -1742,7 +1746,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                       <div className="flex items-center justify-between">
                         <h1 className="text-xl font-bold text-white">Attendance Calendar</h1>
                         <div className="flex items-center space-x-2">
-                          <button
+                          <button type="button"
                             onClick={() => {
                               if (calMonth === 0) {
                                 setCalMonth(11);
@@ -1759,7 +1763,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                           <span className="text-sm font-semibold text-white min-w-[130px] text-center">
                             {new Date(calYear, calMonth).toLocaleString('en-US', { month: 'long', year: 'numeric' })}
                           </span>
-                          <button
+                          <button type="button"
                             onClick={() => {
                               if (calMonth === 11) {
                                 setCalMonth(0);
@@ -1825,7 +1829,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                             >
                               <span className="font-bold text-xs sm:text-sm">{day}</span>
                               {dayRecords.length > 0 && (
-                                <span className="text-[10px] opacity-80">{dayRecords.length} lec</span>
+                                <span className="text-[11px] opacity-80">{dayRecords.length} lec</span>
                               )}
                             </button>
                           );
@@ -1904,7 +1908,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                       <div className="p-5 rounded-xl bg-slate-950 border border-slate-800">
                         <span className="text-xs text-slate-400">Classes Attended</span>
                         <p className="font-display text-3xl font-extrabold text-emerald-400 mt-1 tabular-nums">
-                          {predictorData.present} <span className="text-sm font-normal text-slate-500">/ {predictorData.total}</span>
+                          {predictorData.present} <span className="text-sm font-normal text-slate-400">/ {predictorData.total}</span>
                         </p>
                       </div>
                       <div className="p-5 rounded-xl bg-slate-950 border border-slate-800">

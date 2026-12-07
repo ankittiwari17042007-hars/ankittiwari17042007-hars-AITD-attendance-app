@@ -477,7 +477,7 @@ export const GlobalStudentDatabaseView: React.FC<GlobalStudentDatabaseViewProps>
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="e.g. Aman Verma"
-                  className="w-full px-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full px-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
 
@@ -495,7 +495,7 @@ export const GlobalStudentDatabaseView: React.FC<GlobalStudentDatabaseViewProps>
                   value={rollNumber}
                   onChange={(e) => setRollNumber(e.target.value)}
                   placeholder="e.g. 24 or 101"
-                  className="w-full px-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 font-mono"
+                  className="w-full px-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 font-mono"
                 />
               </div>
             </div>
@@ -542,7 +542,7 @@ export const GlobalStudentDatabaseView: React.FC<GlobalStudentDatabaseViewProps>
                       setBranch(e.target.value);
                     }}
                     placeholder="e.g. CSE"
-                    className="w-full px-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full px-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 )}
               </div>
@@ -576,7 +576,7 @@ export const GlobalStudentDatabaseView: React.FC<GlobalStudentDatabaseViewProps>
                     value={selectedSection}
                     onChange={(e) => setSelectedSection(e.target.value)}
                     placeholder="e.g. A"
-                    className="w-full px-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 uppercase"
+                    className="w-full px-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 uppercase"
                   />
                 )}
               </div>
@@ -658,7 +658,7 @@ export const GlobalStudentDatabaseView: React.FC<GlobalStudentDatabaseViewProps>
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="student@aitd.ac.in"
-                  className="w-full px-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full px-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
             </div>
@@ -678,7 +678,7 @@ export const GlobalStudentDatabaseView: React.FC<GlobalStudentDatabaseViewProps>
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Provision login password for student"
-                  className="w-full px-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full px-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
             </div>
@@ -716,7 +716,7 @@ export const GlobalStudentDatabaseView: React.FC<GlobalStudentDatabaseViewProps>
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search College ID, Roll No, Name, Email..."
-              className="w-full pl-10 pr-4 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full pl-10 pr-4 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
@@ -799,7 +799,7 @@ export const GlobalStudentDatabaseView: React.FC<GlobalStudentDatabaseViewProps>
               <Users className="w-6 h-6" />
             </div>
             <h3 className="text-sm font-semibold text-slate-200">No Students Enrolled Yet</h3>
-            <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
+            <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
               Use the Enroll New Student form above to add students to the central AITD Kanpur database.
             </p>
           </div>
@@ -809,18 +809,18 @@ export const GlobalStudentDatabaseView: React.FC<GlobalStudentDatabaseViewProps>
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm text-slate-300">
+            <table aria-label="Enrolled student directory" className="w-full text-left text-sm text-slate-300">
               <thead className="bg-slate-950 text-xs uppercase tracking-wider text-slate-400 border-b border-slate-800">
                 <tr>
-                  <th className="py-3 px-4 font-semibold">College ID</th>
-                  <th className="py-3 px-4 font-semibold">Roll No</th>
-                  <th className="py-3 px-4 font-semibold">Student Name</th>
-                  <th className="py-3 px-4 font-semibold">Branch / Sem</th>
-                  <th className="py-3 px-4 font-semibold">Class</th>
-                  <th className="py-3 px-4 font-semibold">Section</th>
-                  <th className="py-3 px-4 font-semibold">Status</th>
-                  <th className="py-3 px-4 font-semibold">Enrolled</th>
-                  <th className="py-3 px-4 font-semibold text-right">Action</th>
+                  <th scope="col" className="py-3 px-4 font-semibold">College ID</th>
+                  <th scope="col" className="py-3 px-4 font-semibold">Roll No</th>
+                  <th scope="col" className="py-3 px-4 font-semibold">Student Name</th>
+                  <th scope="col" className="py-3 px-4 font-semibold">Branch / Sem</th>
+                  <th scope="col" className="py-3 px-4 font-semibold">Class</th>
+                  <th scope="col" className="py-3 px-4 font-semibold">Section</th>
+                  <th scope="col" className="py-3 px-4 font-semibold">Status</th>
+                  <th scope="col" className="py-3 px-4 font-semibold">Enrolled</th>
+                  <th scope="col" className="py-3 px-4 font-semibold text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/80">
@@ -838,7 +838,7 @@ export const GlobalStudentDatabaseView: React.FC<GlobalStudentDatabaseViewProps>
                       <div>
                         <span>{std.name}</span>
                         {std.email && (
-                          <span className="block text-[11px] text-slate-500 truncate max-w-[180px]">
+                          <span className="block text-[11px] text-slate-400 truncate max-w-[180px]">
                             {std.email}
                           </span>
                         )}
@@ -847,7 +847,7 @@ export const GlobalStudentDatabaseView: React.FC<GlobalStudentDatabaseViewProps>
                     <td className="py-3.5 px-4 text-xs text-slate-300">
                       <span>{std.branch || std.className}</span>
                       {std.semester ? (
-                        <span className="text-slate-500"> · {std.semester}</span>
+                        <span className="text-slate-400"> · {std.semester}</span>
                       ) : null}
                     </td>
                     <td className="py-3.5 px-4 text-slate-300">{std.className}</td>

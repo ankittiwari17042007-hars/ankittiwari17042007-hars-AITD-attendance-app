@@ -349,7 +349,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               }`}
             />
             {currentUser.role !== 'hod' && (
-              <p className="text-[11px] text-slate-500 mt-1">
+              <p className="text-[11px] text-slate-400 mt-1">
                 HOD-controlled faculty designation (read-only).
               </p>
             )}
@@ -534,7 +534,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 >
                   <div className="min-w-0 truncate text-slate-300">
                     <span className="font-medium text-white">{inv.invitedEmail || 'Any Official Email'}</span>
-                    <span className="text-slate-500"> · {inv.status.toUpperCase()}</span>
+                    <span className="text-slate-400"> · {inv.status.toUpperCase()}</span>
                   </div>
                   {inv.status === 'active' && (
                     <button

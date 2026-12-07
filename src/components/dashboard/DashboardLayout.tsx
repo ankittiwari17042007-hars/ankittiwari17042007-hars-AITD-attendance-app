@@ -285,7 +285,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 >
                   <Bell className="w-5 h-5" />
                   {unreadCount > 0 && (
-                    <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-[10px] font-bold text-white flex items-center justify-center tabular-nums">
+                    <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-[11px] font-bold text-white flex items-center justify-center tabular-nums">
                       {unreadCount}
                     </span>
                   )}
@@ -336,7 +336,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 </p>
               </div>
 
-              <button
+              <button type="button"
                 id="dashboard-home-button"
                 onClick={onGoHome}
                 title="View Public Institute Portal"
@@ -345,7 +345,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 <Home className="w-5 h-5" />
               </button>
 
-              <button
+              <button type="button"
                 id="logout-button"
                 onClick={onLogout}
                 className="inline-flex items-center space-x-1.5 px-2 sm:px-3 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 text-xs font-semibold transition-colors cursor-pointer"
@@ -368,14 +368,16 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             </div>
           </div>
 
-          <nav className="flex-1 p-3 space-y-1">
+          <nav aria-label={isHod ? 'HOD portal navigation' : isProfessor ? 'Professor portal navigation' : 'Teacher portal navigation'} className="flex-1 p-3 space-y-1">
             {menuItems.map((item) => {
               const Icon = item.icon;
               const isActive = effectiveTab === item.id;
               return (
                 <button
                   key={item.id}
+                  type="button"
                   id={`menu-item-${item.id}`}
+                  aria-current={isActive ? 'page' : undefined}
                   onClick={() => setActiveTab(item.id)}
                   className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold tracking-wide transition-all cursor-pointer text-left ${
                     isActive
@@ -388,7 +390,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                     <span className="truncate">{item.label}</span>
                   </span>
                   {item.badge !== undefined && item.badge > 0 && (
-                    <span className="px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-300 text-[10px] font-mono tabular-nums">
+                    <span className="px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-300 text-[11px] font-mono tabular-nums">
                       {item.badge}
                     </span>
                   )}
@@ -397,7 +399,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             })}
           </nav>
 
-          <div className="p-4 border-t border-slate-800 text-[11px] text-slate-500">
+          <div className="p-4 border-t border-slate-800 text-[11px] text-slate-400">
             AITD · Ambedkar Institute of Technology for Divyangjan
           </div>
         </aside>
@@ -436,14 +438,16 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 <p className="text-[11px] font-mono text-indigo-300">{currentUser.email}</p>
               </div>
 
-              <nav className="flex-1 p-3 space-y-1">
+              <nav aria-label={isHod ? 'Mobile HOD portal navigation' : isProfessor ? 'Mobile professor portal navigation' : 'Mobile teacher portal navigation'} className="flex-1 p-3 space-y-1">
                 {menuItems.map((item) => {
                   const Icon = item.icon;
                   const isActive = effectiveTab === item.id;
                   return (
                     <button
                       key={item.id}
+                      type="button"
                       id={`mobile-menu-item-${item.id}`}
+                      aria-current={isActive ? 'page' : undefined}
                       onClick={() => {
                         setActiveTab(item.id);
                         setIsMobileSidebarOpen(false);
@@ -459,7 +463,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                         <span className="truncate">{item.label}</span>
                       </span>
                       {item.badge !== undefined && item.badge > 0 && (
-                        <span className="px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-300 text-[10px] font-mono">
+                        <span className="px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-300 text-[11px] font-mono">
                           {item.badge}
                         </span>
                       )}
@@ -469,7 +473,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               </nav>
 
               <div className="p-4 border-t border-slate-800">
-                <button
+                <button type="button"
                   onClick={onLogout}
                   className="w-full flex items-center justify-center space-x-2 py-2 px-3 rounded-lg bg-rose-500/10 text-rose-300 border border-rose-500/30 text-xs font-semibold"
                 >

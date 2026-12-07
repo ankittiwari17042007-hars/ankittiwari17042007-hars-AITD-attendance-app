@@ -529,7 +529,7 @@ export const AttendanceVisualizationsView: React.FC<AttendanceVisualizationsView
           </div>
 
           {metrics.subjectBars.length === 0 ? (
-            <p className="py-10 text-center text-xs text-slate-500">No subject sessions logged yet.</p>
+            <p className="py-10 text-center text-xs text-slate-400">No subject sessions logged yet.</p>
           ) : (
             <div className="space-y-3.5 max-h-80 overflow-y-auto pr-1">
               {metrics.subjectBars.map((item) => {
@@ -545,7 +545,7 @@ export const AttendanceVisualizationsView: React.FC<AttendanceVisualizationsView
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-medium text-white truncate max-w-[60%]">
                         {item.name}{' '}
-                        <span className="text-slate-500">({item.sessions} lec)</span>
+                        <span className="text-slate-400">({item.sessions} lec)</span>
                       </span>
                       <span className={`font-bold tabular-nums ${t.textClass}`}>
                         {item.percentage}% · {t.statusLabel}
@@ -578,7 +578,7 @@ export const AttendanceVisualizationsView: React.FC<AttendanceVisualizationsView
           </div>
 
           {metrics.batchBars.length === 0 ? (
-            <p className="py-10 text-center text-xs text-slate-500">No batch sessions logged yet.</p>
+            <p className="py-10 text-center text-xs text-slate-400">No batch sessions logged yet.</p>
           ) : (
             <div className="space-y-3.5 max-h-80 overflow-y-auto pr-1">
               {metrics.batchBars.map((b) => {
@@ -593,7 +593,7 @@ export const AttendanceVisualizationsView: React.FC<AttendanceVisualizationsView
                   <div key={b.label} className="space-y-1">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-medium text-white">
-                        {b.label} <span className="text-slate-500">({b.sessions} sessions)</span>
+                        {b.label} <span className="text-slate-400">({b.sessions} sessions)</span>
                       </span>
                       <span className={`font-bold tabular-nums ${t.textClass}`}>
                         {b.percentage}%

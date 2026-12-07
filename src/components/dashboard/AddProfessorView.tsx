@@ -252,7 +252,7 @@ export const AddProfessorView: React.FC = () => {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g. Dr. Rajesh Sharma"
-                className="w-full px-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-500 text-sm"
+                className="w-full px-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-400 text-sm"
               />
             </div>
 
@@ -267,7 +267,7 @@ export const AddProfessorView: React.FC = () => {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="faculty@aitd.ac.in"
-                className="w-full px-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-500 text-sm"
+                className="w-full px-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-400 text-sm"
               />
             </div>
           </div>
@@ -284,7 +284,7 @@ export const AddProfessorView: React.FC = () => {
                 value={teacherId}
                 onChange={(e) => setTeacherId(e.target.value.toUpperCase())}
                 placeholder="e.g. AITD-FAC-104"
-                className="w-full px-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-500 text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full px-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-400 text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
 
@@ -333,7 +333,7 @@ export const AddProfessorView: React.FC = () => {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Min 6 characters"
-                className="w-full px-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full px-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
           </div>
@@ -362,7 +362,7 @@ export const AddProfessorView: React.FC = () => {
                 value={assignedSubjectsText}
                 onChange={(e) => setAssignedSubjectsText(e.target.value)}
                 placeholder={subjects.length > 0 ? subjects.map((s) => s.name).slice(0, 2).join(', ') : 'e.g. Data Structures, DBMS'}
-                className="w-full px-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full px-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
           </div>
@@ -422,7 +422,7 @@ export const AddProfessorView: React.FC = () => {
               <UserPlus className="w-6 h-6" />
             </div>
             <h3 className="text-sm font-semibold text-slate-200">No Teachers Added</h3>
-            <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
+            <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
               Only Professors or the HOD can create and activate faculty accounts. Use the registration form above to add teachers.
             </p>
           </div>
@@ -556,7 +556,7 @@ export const AddProfessorView: React.FC = () => {
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-semibold text-white text-sm">{prof.name}</span>
                           <span
-                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider border ${
+                            className={`px-2 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wider border ${
                               isActive
                                 ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
                                 : 'bg-rose-500/15 text-rose-300 border-rose-500/30'

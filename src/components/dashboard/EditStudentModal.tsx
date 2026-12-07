@@ -208,16 +208,16 @@ export const EditStudentModal: React.FC<EditStudentModalProps> = ({
           </div>
           {student.collegeId ? (
             <div className="text-right max-w-[200px]">
-              <span className="inline-block px-2 py-0.5 rounded bg-indigo-500/15 border border-indigo-500/30 text-[10px] font-semibold uppercase tracking-wider text-indigo-300">
+              <span className="inline-block px-2 py-0.5 rounded bg-indigo-500/15 border border-indigo-500/30 text-[11px] font-semibold uppercase tracking-wider text-indigo-300">
                 Immutable ID (Preserved)
               </span>
-              <p className="text-[10px] text-slate-400 mt-1 leading-tight">
+              <p className="text-[11px] text-slate-400 mt-1 leading-tight">
                 Preserved for login &amp; historical attendance integrity.
               </p>
             </div>
           ) : (
             <div className="text-right">
-              <p className="text-[10px] uppercase tracking-wider text-slate-500">Generated ID</p>
+              <p className="text-[11px] uppercase tracking-wider text-slate-400">Generated ID</p>
               <p className="text-xs font-mono text-slate-300">{previewCollegeId}</p>
             </div>
           )}

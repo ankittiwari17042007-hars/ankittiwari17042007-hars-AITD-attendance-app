@@ -361,15 +361,15 @@ export const AssignmentsView: React.FC = () => {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm text-slate-300">
+            <table aria-label="Faculty subject and class assignments" className="w-full text-left text-sm text-slate-300">
               <thead className="bg-slate-950 text-xs uppercase tracking-wider text-slate-400 border-b border-slate-800">
                 <tr>
-                  <th className="py-3 px-4">Teacher</th>
-                  <th className="py-3 px-4">Class &amp; Section</th>
-                  <th className="py-3 px-4">Subject</th>
-                  <th className="py-3 px-4">Period</th>
-                  <th className="py-3 px-4">Time</th>
-                  <th className="py-3 px-4 text-right">Action</th>
+                  <th scope="col" className="py-3 px-4">Teacher</th>
+                  <th scope="col" className="py-3 px-4">Class &amp; Section</th>
+                  <th scope="col" className="py-3 px-4">Subject</th>
+                  <th scope="col" className="py-3 px-4">Period</th>
+                  <th scope="col" className="py-3 px-4">Time</th>
+                  <th scope="col" className="py-3 px-4 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/80">

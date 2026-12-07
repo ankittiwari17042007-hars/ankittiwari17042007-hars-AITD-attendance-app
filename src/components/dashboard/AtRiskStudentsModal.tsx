@@ -174,7 +174,7 @@ export const AtRiskStudentsModal: React.FC<AtRiskStudentsModalProps> = ({
                   {isRed ? 'Red Attendance Students' : 'Yellow Attendance Students'}
                 </h2>
                 <span
-                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold border uppercase tracking-wider ${
+                  className={`px-2 py-0.5 rounded-md text-[11px] font-bold border uppercase tracking-wider ${
                     isRed
                       ? 'bg-rose-500/20 text-rose-300 border-rose-500/30'
                       : 'bg-amber-500/20 text-amber-300 border-amber-500/30'
@@ -191,7 +191,7 @@ export const AtRiskStudentsModal: React.FC<AtRiskStudentsModalProps> = ({
             </div>
           </div>
 
-          <button
+          <button type="button"
             onClick={onClose}
             className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
             aria-label="Close"
@@ -205,7 +205,7 @@ export const AtRiskStudentsModal: React.FC<AtRiskStudentsModalProps> = ({
           {/* Top category toggle */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center space-x-2">
-              <button
+              <button type="button"
                 id="btn-switch-to-red"
                 onClick={() => setCurrentCategory('red')}
                 className={`inline-flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
@@ -216,12 +216,12 @@ export const AtRiskStudentsModal: React.FC<AtRiskStudentsModalProps> = ({
               >
                 <span className="w-2 h-2 rounded-full bg-rose-500"></span>
                 <span>Critical (&lt;73%)</span>
-                <span className="px-1.5 py-0.2 rounded-md bg-rose-500/20 text-rose-300 text-[10px] font-mono border border-rose-500/30">
+                <span className="px-1.5 py-0.2 rounded-md bg-rose-500/20 text-rose-300 text-[11px] font-mono border border-rose-500/30">
                   {redCount}
                 </span>
               </button>
 
-              <button
+              <button type="button"
                 id="btn-switch-to-yellow"
                 onClick={() => setCurrentCategory('yellow')}
                 className={`inline-flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
@@ -232,7 +232,7 @@ export const AtRiskStudentsModal: React.FC<AtRiskStudentsModalProps> = ({
               >
                 <span className="w-2 h-2 rounded-full bg-amber-500"></span>
                 <span>Warning (73% – &lt;75%)</span>
-                <span className="px-1.5 py-0.2 rounded-md bg-amber-500/20 text-amber-300 text-[10px] font-mono border border-amber-500/30">
+                <span className="px-1.5 py-0.2 rounded-md bg-amber-500/20 text-amber-300 text-[11px] font-mono border border-amber-500/30">
                   {yellowCount}
                 </span>
               </button>
@@ -247,7 +247,7 @@ export const AtRiskStudentsModal: React.FC<AtRiskStudentsModalProps> = ({
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Search name or roll..."
-                className="w-full pl-9 pr-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                className="w-full pl-9 pr-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-indigo-500"
               />
             </div>
           </div>
@@ -326,17 +326,17 @@ export const AtRiskStudentsModal: React.FC<AtRiskStudentsModalProps> = ({
             </div>
           ) : (
             <div className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/50">
-              <table className="w-full text-left text-sm text-slate-300">
+              <table aria-label="Students below minimum attendance threshold" className="w-full text-left text-sm text-slate-300">
                 <thead className="bg-slate-950 text-xs uppercase tracking-wider text-slate-400 border-b border-slate-800">
                   <tr>
-                    <th className="py-3 px-4 font-semibold">College ID</th>
-                    <th className="py-3 px-4 font-semibold">Student Name</th>
-                    <th className="py-3 px-4 font-semibold">Roll Number</th>
-                    <th className="py-3 px-4 font-semibold">Class</th>
-                    <th className="py-3 px-4 font-semibold">Section</th>
-                    <th className="py-3 px-4 font-semibold text-center">Lectures (P/Total)</th>
-                    <th className="py-3 px-4 font-semibold text-right">Attendance %</th>
-                    <th className="py-3 px-4 font-semibold text-center">Actions</th>
+                    <th scope="col" className="py-3 px-4 font-semibold">College ID</th>
+                    <th scope="col" className="py-3 px-4 font-semibold">Student Name</th>
+                    <th scope="col" className="py-3 px-4 font-semibold">Roll Number</th>
+                    <th scope="col" className="py-3 px-4 font-semibold">Class</th>
+                    <th scope="col" className="py-3 px-4 font-semibold">Section</th>
+                    <th scope="col" className="py-3 px-4 font-semibold text-center">Lectures (P/Total)</th>
+                    <th scope="col" className="py-3 px-4 font-semibold text-right">Attendance %</th>
+                    <th scope="col" className="py-3 px-4 font-semibold text-center">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/80">
@@ -363,7 +363,7 @@ export const AtRiskStudentsModal: React.FC<AtRiskStudentsModalProps> = ({
                             {!eligibility.eligible && (
                               <span
                                 title="This student has already used the medical certificate attendance facility this month. Next available next month."
-                                className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[10px] font-semibold"
+                                className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[11px] font-semibold"
                               >
                                 Used This Month
                               </span>
@@ -384,7 +384,7 @@ export const AtRiskStudentsModal: React.FC<AtRiskStudentsModalProps> = ({
                         <td className="py-3.5 px-4 text-center text-xs text-slate-300 font-mono">
                           <span className="text-emerald-400 font-bold">{std.present}</span> / {std.totalClasses}
                           {std.medicalGapDays > 0 && (
-                            <span className="ml-1 text-[10px] text-indigo-300 font-normal">
+                            <span className="ml-1 text-[11px] text-indigo-300 font-normal">
                               (+{std.medicalGapDays} Med)
                             </span>
                           )}
@@ -398,7 +398,7 @@ export const AtRiskStudentsModal: React.FC<AtRiskStudentsModalProps> = ({
                         </td>
                         <td className="py-3.5 px-4 text-center">
                           {onOpenIncrementModal && (
-                            <button
+                            <button type="button"
                               id={`btn-increment-student-${std.rollNumber}`}
                               onClick={() => {
                                 onClose();
@@ -436,7 +436,7 @@ export const AtRiskStudentsModal: React.FC<AtRiskStudentsModalProps> = ({
             <span className="text-amber-400 font-semibold">73%–75% WARNING</span> •{' '}
             <span className="text-rose-400 font-semibold">&lt;73% CRITICAL</span>
           </div>
-          <button
+          <button type="button"
             onClick={onClose}
             className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold cursor-pointer"
           >

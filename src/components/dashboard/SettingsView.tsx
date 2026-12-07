@@ -287,7 +287,7 @@ export const SettingsView: React.FC = () => {
               >
                 <div className="min-w-0 flex-1">
                   <span className="text-xs font-semibold text-white block truncate">{branch}</span>
-                  <span className="text-[11px] text-slate-500">Branch Name</span>
+                  <span className="text-[11px] text-slate-400">Branch Name</span>
                 </div>
                 <input
                   type="text"
@@ -422,25 +422,25 @@ export const SettingsView: React.FC = () => {
             {mailStatus.configured && (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                 <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
-                  <span className="text-slate-500 block">Host / Service</span>
+                  <span className="text-slate-400 block">Host / Service</span>
                   <span className="font-mono text-white font-semibold truncate block mt-0.5">
                     {mailStatus.host || mailStatus.service || '—'}
                   </span>
                 </div>
                 <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
-                  <span className="text-slate-500 block">Port &amp; Security</span>
+                  <span className="text-slate-400 block">Port &amp; Security</span>
                   <span className="font-mono text-white font-semibold block mt-0.5">
                     {mailStatus.port || '—'} ({mailStatus.secure ? 'SSL/TLS' : 'STARTTLS'})
                   </span>
                 </div>
                 <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
-                  <span className="text-slate-500 block">SMTP Account</span>
+                  <span className="text-slate-400 block">SMTP Account</span>
                   <span className="font-mono text-white font-semibold truncate block mt-0.5">
                     {mailStatus.userMasked || '—'}
                   </span>
                 </div>
                 <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
-                  <span className="text-slate-500 block">Sender (From)</span>
+                  <span className="text-slate-400 block">Sender (From)</span>
                   <span className="font-mono text-white font-semibold truncate block mt-0.5">
                     {mailStatus.from || '—'}
                   </span>
@@ -620,25 +620,25 @@ export const SettingsView: React.FC = () => {
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
               <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
-                <span className="text-slate-500 block">Dir / File Mode</span>
+                <span className="text-slate-400 block">Dir / File Mode</span>
                 <span className="font-mono text-white font-semibold block mt-0.5">
                   {dbDiagnostics.dirMode || '—'} / {dbDiagnostics.fileMode || '—'}
                 </span>
               </div>
               <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
-                <span className="text-slate-500 block">Process UID / GID</span>
+                <span className="text-slate-400 block">Process UID / GID</span>
                 <span className="font-mono text-white font-semibold block mt-0.5">
                   {dbDiagnostics.uid ?? '—'} / {dbDiagnostics.gid ?? '—'}
                 </span>
               </div>
               <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
-                <span className="text-slate-500 block">Global Students / Users</span>
+                <span className="text-slate-400 block">Global Students / Users</span>
                 <span className="font-mono text-white font-semibold block mt-0.5 tabular-nums">
                   {dbDiagnostics.counts?.students ?? 0} / {dbDiagnostics.counts?.users ?? 0}
                 </span>
               </div>
               <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
-                <span className="text-slate-500 block">Classes / Sessions</span>
+                <span className="text-slate-400 block">Classes / Sessions</span>
                 <span className="font-mono text-white font-semibold block mt-0.5 tabular-nums">
                   {dbDiagnostics.counts?.classes ?? 0} / {dbDiagnostics.counts?.attendanceSessions ?? 0}
                 </span>

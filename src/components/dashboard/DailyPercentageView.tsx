@@ -150,7 +150,7 @@ export const DailyPercentageView: React.FC = () => {
               <div className="text-3xl font-extrabold text-white">
                 {dailyStats.totalStudents}
               </div>
-              <p className="text-xs text-slate-500 mt-1">Enrolled in {dailyStats.className}</p>
+              <p className="text-xs text-slate-400 mt-1">Enrolled in {dailyStats.className}</p>
             </div>
 
             {/* Present Students */}
@@ -162,7 +162,7 @@ export const DailyPercentageView: React.FC = () => {
               <div className="text-3xl font-extrabold text-emerald-400">
                 {dailyStats.presentStudents}
               </div>
-              <p className="text-xs text-slate-500 mt-1">Student attendance marks</p>
+              <p className="text-xs text-slate-400 mt-1">Student attendance marks</p>
             </div>
 
             {/* Absent Students */}
@@ -174,7 +174,7 @@ export const DailyPercentageView: React.FC = () => {
               <div className="text-3xl font-extrabold text-rose-400">
                 {dailyStats.absentStudents}
               </div>
-              <p className="text-xs text-slate-500 mt-1">Absences logged</p>
+              <p className="text-xs text-slate-400 mt-1">Absences logged</p>
             </div>
 
             {/* Attendance Percentage */}

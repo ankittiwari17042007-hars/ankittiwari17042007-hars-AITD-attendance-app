@@ -275,16 +275,16 @@ export const MyClassesView: React.FC<MyClassesViewProps> = ({
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs sm:text-sm text-slate-300">
+            <table aria-label="Assigned teacher class roster" className="w-full text-left text-xs sm:text-sm text-slate-300">
               <thead className="bg-slate-950 text-[11px] uppercase tracking-wider text-slate-400 border-b border-slate-800">
                 <tr>
-                  <th className="py-3 px-4">Class &amp; Section</th>
-                  <th className="py-3 px-4">Subject</th>
-                  <th className="py-3 px-4">Today&apos;s Lecture / Period</th>
-                  <th className="py-3 px-4">Time</th>
-                  <th className="py-3 px-4 text-center">Students</th>
-                  <th className="py-3 px-4 text-center">Today&apos;s Attendance</th>
-                  <th className="py-3 px-4 text-right">Action</th>
+                  <th scope="col" className="py-3 px-4">Class &amp; Section</th>
+                  <th scope="col" className="py-3 px-4">Subject</th>
+                  <th scope="col" className="py-3 px-4">Today&apos;s Lecture / Period</th>
+                  <th scope="col" className="py-3 px-4">Time</th>
+                  <th scope="col" className="py-3 px-4 text-center">Students</th>
+                  <th scope="col" className="py-3 px-4 text-center">Today&apos;s Attendance</th>
+                  <th scope="col" className="py-3 px-4 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/80">

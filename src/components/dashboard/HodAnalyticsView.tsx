@@ -481,7 +481,7 @@ export const HodAnalyticsView: React.FC<HodAnalyticsViewProps> = ({ onNavigateTa
           </div>
 
           {analytics.classBreakdown.length === 0 ? (
-            <p className="text-xs text-slate-500 py-8 text-center">
+            <p className="text-xs text-slate-400 py-8 text-center">
               No attendance sessions recorded matching current filters.
             </p>
           ) : (
@@ -499,7 +499,7 @@ export const HodAnalyticsView: React.FC<HodAnalyticsViewProps> = ({ onNavigateTa
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-medium text-white">
                         {item.name}{' '}
-                        <span className="text-slate-500 font-normal">({item.sessions} lectures)</span>
+                        <span className="text-slate-400 font-normal">({item.sessions} lectures)</span>
                       </span>
                       <span className={`font-bold tabular-nums ${theme.textClass}`}>
                         {item.percentage}% · {theme.statusLabel}
@@ -528,7 +528,7 @@ export const HodAnalyticsView: React.FC<HodAnalyticsViewProps> = ({ onNavigateTa
           </div>
 
           {analytics.subjectBreakdown.length === 0 ? (
-            <p className="text-xs text-slate-500 py-8 text-center">
+            <p className="text-xs text-slate-400 py-8 text-center">
               No subject sessions logged yet.
             </p>
           ) : (
@@ -570,7 +570,7 @@ export const HodAnalyticsView: React.FC<HodAnalyticsViewProps> = ({ onNavigateTa
             Recent Daily Attendance Trend
           </h2>
           {analytics.trendPoints.length === 0 ? (
-            <p className="text-xs text-slate-500 py-8 text-center">
+            <p className="text-xs text-slate-400 py-8 text-center">
               Daily trend bars appear once lectures are marked.
             </p>
           ) : (
@@ -585,7 +585,7 @@ export const HodAnalyticsView: React.FC<HodAnalyticsViewProps> = ({ onNavigateTa
                     : 'bg-rose-500';
                 return (
                   <div key={pt.date} className="flex-1 flex flex-col items-center justify-end h-full gap-1">
-                    <span className="text-[10px] font-mono text-slate-300 tabular-nums">
+                    <span className="text-[11px] font-mono text-slate-300 tabular-nums">
                       {pt.percentage}%
                     </span>
                     <div
@@ -593,7 +593,7 @@ export const HodAnalyticsView: React.FC<HodAnalyticsViewProps> = ({ onNavigateTa
                       style={{ height: `${Math.max(6, pt.percentage)}%` }}
                       title={`${pt.date}: ${pt.percentage}%`}
                     />
-                    <span className="text-[10px] font-mono text-slate-500 pb-1">
+                    <span className="text-[11px] font-mono text-slate-400 pb-1">
                       {pt.date.slice(5)}
                     </span>
                   </div>
@@ -611,15 +611,15 @@ export const HodAnalyticsView: React.FC<HodAnalyticsViewProps> = ({ onNavigateTa
             <Users className="w-4 h-4 text-slate-400" />
           </div>
           {analytics.teacherActivity.length === 0 ? (
-            <p className="text-xs text-slate-500 py-8 text-center">No faculty attendance logs yet.</p>
+            <p className="text-xs text-slate-400 py-8 text-center">No faculty attendance logs yet.</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs text-slate-300">
+              <table aria-label="Department attendance analytics breakdown" className="w-full text-left text-xs text-slate-300">
                 <thead className="bg-slate-950 uppercase text-slate-400 border-b border-slate-800">
                   <tr>
-                    <th className="py-2.5 px-3">Teacher</th>
-                    <th className="py-2.5 px-3 text-center">Sessions</th>
-                    <th className="py-2.5 px-3 text-right">Latest Date</th>
+                    <th scope="col" className="py-2.5 px-3">Teacher</th>
+                    <th scope="col" className="py-2.5 px-3 text-center">Sessions</th>
+                    <th scope="col" className="py-2.5 px-3 text-right">Latest Date</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/80">
